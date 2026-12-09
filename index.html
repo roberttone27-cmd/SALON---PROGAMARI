@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Programări salon – prototip</title>
+<style>
+:root{--bg:#f6f4f1;--card:#fff;--tx:#232026;--mut:#6f6a72;--ac:#2f5d62;--acx:#fff;--bd:#dcd7d2;--ok:#2e7d4f;--er:#b3392f}
+@media(prefers-color-scheme:dark){:root{--bg:#161a1b;--card:#1f2425;--tx:#eceae7;--mut:#9aa3a4;--ac:#7fc4c9;--acx:#10181a;--bd:#323a3b;--ok:#6fcf97;--er:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 Georgia,'Times New Roman',serif;background:var(--bg);color:var(--tx)}
+main{max-width:640px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:1.6rem;margin:8px 0 4px}
+h2{font-size:1.15rem;margin:0 0 12px}
+p.sub{margin:0 0 16px;color:var(--mut);font-size:.95rem}
+nav{display:flex;gap:8px;margin:16px 0}
+nav button{flex:1}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--bd);background:var(--card);padding:10px 14px;border-radius:6px}
+button.on,button.main{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+button:disabled{opacity:.35;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+section{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:18px;margin-bottom:16px}
+label{display:block;margin:12px 0 4px;font-size:.9rem;color:var(--mut)}
+input,select{width:100%;padding:10px;border:1px solid var(--bd);border-radius:6px;background:var(--bg)}
+.slots{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.slots button{padding:8px 12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--bd)}
+.row:last-child{border-bottom:0}
+.row small{display:block;color:var(--mut)}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.msg{margin-top:12px;font-weight:bold}
+.ok{color:var(--ok)}.er{color:var(--er)}
+.link{border:0;background:none;color:var(--er);padding:4px 8px}
+.hid{display:none}
+.note{font-size:.85rem;color:var(--mut)}
+@media(max-width:480px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>Programări online</h1>
+<p class="sub">Prototip. Datele se salvează doar în browserul acesta.</p>
+<nav>
+  <button id="tabC" class="on">Pagina clientului</button>
+  <button id="tabS">Panou salon</button>
+</nav>
+
+<div id="vC">
+  <section>
+    <h2>Fă o programare</h2>
+    <label for="svc">Serviciu</label>
+    <select id="svc"></select>
+    <label for="stf">Specialist</label>
+    <select id="stf"></select>
+    <label for="dt">Data</label>
+    <input type="date" id="dt">
+    <label>Ora disponibilă</label>
+    <div class="slots" id="slots"></div>
+    <label for="nm">Nume</label>
+    <input id="nm" autocomplete="name">
+    <label for="ph">Telefon</label>
+    <input id="ph" type="tel" autocomplete="tel" placeholder="07xx xxx xxx">
+    <p style="margin-top:16px"><button class="main" id="book">Confirmă programarea</button></p>
+    <div class="msg" id="msg" role="status"></div>
+  </section>
+</div>
+
+<div id="vS" class="hid">
+  <section>
+    <h2>Programări</h2>
+    <div id="list"></div>
+  </section>
+  <section>
+    <h2>Servicii</h2>
+    <div id="svcList"></div>
+    <div class="grid" style="margin-top:12px">
+      <input id="sn" placeholder="Nume serviciu" aria-label="Nume serviciu">
+      <input id="sd" type="number" min="15" step="15" placeholder="Minute" aria-label="Durată în minute">
+      <input id="sp" type="number" min="0" placeholder="Preț (lei)" aria-label="Preț în lei">
+    </div>
+    <p><button id="addSvc">Adaugă serviciu</button></p>
+  </section>
+  <section>
+    <h2>Specialiști</h2>
+    <div id="stfList"></div>
+    <div style="margin-top:12px"><input id="tn" placeholder="Nume specialist" aria-label="Nume specialist"></div>
+    <p><button id="addStf">Adaugă specialist</button></p>
+  </section>
+  <p class="note">Vrei să o iei de la capăt? <button class="link" id="reset">Șterge toate datele de test</button></p>
+</div>
+</main>
+
+<script>
+const KEY = 'salon_proto_v1';
+const OPEN = 9 * 60, CLOSE = 18 * 60, STEP = 30;
+const DEF = {
+  services: [{id:1,name:'Tuns damă',dur:60,price:80},{id:2,name:'Tuns bărbați',dur:30,price:40},{id:3,name:'Manichiură',dur:90,price:100}],
+  staff: [{id:1,name:'Ana'},{id:2,name:'Maria'}],
+  appts: [], nid: 10
+};
+let db = load();
+let pick = null; // ora aleasă, în minute
+
+function load(){
+  try { const r = localStorage.getItem(KEY); if (r) return JSON.parse(r); } catch(e) {}
+  return JSON.parse(JSON.stringify(DEF));
+}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e) {} }
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = m => String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0');
+const today = () => new Date().toLocaleDateString('sv-SE');
+const svcOf = id => db.services.find(s => s.id === id);
+const stfOf = id => db.staff.find(s => s.id === id);
+
+// Cine e liber la o anumită oră?
+function freeStaff(date, start, dur, staffId){
+  const ids = staffId ? [staffId] : db.staff.map(s => s.id);
+  return ids.filter(id => !db.appts.some(a => a.staffId === id && a.date === date && start < a.start + a.dur && a.start < start + dur));
+}
+
+function fillSelects(){
+  $('#svc').innerHTML = db.services.map(s => `<option value="${s.id}">${esc(s.name)} · ${s.dur} min · ${s.price} lei</option>`).join('');
+  $('#stf').innerHTML = '<option value="0">Oricine este liber</option>' + db.staff.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+}
+
+function drawSlots(){
+  const box = $('#slots'), date = $('#dt').value, s = svcOf(+$('#svc').value);
+  if (!s || !date) { box.innerHTML = '<span class="note">Alege serviciul și data.</span>'; return; }
+  const staffId = +$('#stf').value, now = new Date();
+  const nowMin = date === today() ? now.getHours()*60 + now.getMinutes() : -1;
+  let html = '';
+  for (let t = OPEN; t + s.dur <= CLOSE; t += STEP) {
+    const free = t > nowMin && freeStaff(date, t, s.dur, staffId).length > 0;
+    html += `<button data-t="${t}" class="${pick === t ? 'on' : ''}" ${free ? '' : 'disabled'}>${fmt(t)}</button>`;
+  }
+  box.innerHTML = html;
+}
+
+function say(text, ok){ const m = $('#msg'); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'er'); }
+
+function drawAdmin(){
+  const list = [...db.appts].sort((a,b) => (a.date + String(a.start).padStart(4,'0')).localeCompare(b.date + String(b.start).padStart(4,'0')));
+  $('#list').innerHTML = list.length ? list.map(a => `
+    <div class="row"><div><strong>${a.date} · ${fmt(a.start)}</strong> – ${esc(svcOf(a.serviceId)?.name || 'Serviciu șters')}
+    <small>${esc(a.name)} · ${esc(a.phone)} · cu ${esc(stfOf(a.staffId)?.name || '?')}</small></div>
+    <button class="link" data-cancel="${a.id}">Anulează</button></div>`).join('')
+    : '<p class="note">Nu ai nicio programare încă. Fă una din pagina clientului.</p>';
+  $('#svcList').innerHTML = db.services.map(s => `<div class="row"><span>${esc(s.name)} <small>${s.dur} min · ${s.price} lei</small></span><button class="link" data-delsvc="${s.id}">Șterge</button></div>`).join('');
+  $('#stfList').innerHTML = db.staff.map(s => `<div class="row"><span>${esc(s.name)}</span><button class="link" data-delstf="${s.id}">Șterge</button></div>`).join('');
+}
+
+function refresh(){ fillSelects(); drawSlots(); drawAdmin(); }
+
+// ---------- evenimente ----------
+function show(c){
+  $('#vC').classList.toggle('hid', !c); $('#vS').classList.toggle('hid', c);
+  $('#tabC').classList.toggle('on', c); $('#tabS').classList.toggle('on', !c);
+  if (!c) drawAdmin();
+}
+$('#tabC').onclick = () => show(true);
+$('#tabS').onclick = () => show(false);
+
+['svc','stf','dt'].forEach(id => $('#' + id).addEventListener('change', () => { pick = null; say('', true); drawSlots(); }));
+$('#slots').addEventListener('click', e => {
+  const b = e.target.closest('button[data-t]'); if (!b) return;
+  pick = +b.dataset.t; drawSlots();
+});
+
+$('#book').onclick = () => {
+  const s = svcOf(+$('#svc').value), date = $('#dt').value;
+  const name = $('#nm').value.trim(), phone = $('#ph').value.trim();
+  if (!s) return say('Alege un serviciu.', false);
+  if (pick === null) return say('Alege o oră disponibilă.', false);
+  if (name.length < 2) return say('Scrie numele tău.', false);
+  if (phone.replace(/\D/g,'').length < 9) return say('Scrie un număr de telefon valid.', false);
+  const free = freeStaff(date, pick, s.dur, +$('#stf').value);
+  if (!free.length) { pick = null; drawSlots(); return say('Ora aceasta tocmai s-a ocupat. Alege alta.', false); }
+  db.appts.push({ id: db.nid++, serviceId: s.id, staffId: free[0], date, start: pick, dur: s.dur, name, phone });
+  save();
+  say(`Programarea ta este confirmată: ${date}, ora ${fmt(pick)}, ${s.name}.`, true);
+  pick = null; $('#nm').value = ''; $('#ph').value = ''; drawSlots();
+};
+
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (t.dataset.cancel) { db.appts = db.appts.filter(a => a.id !== +t.dataset.cancel); }
+  else if (t.dataset.delsvc) { db.services = db.services.filter(s => s.id !== +t.dataset.delsvc); }
+  else if (t.dataset.delstf) { db.staff = db.staff.filter(s => s.id !== +t.dataset.delstf); }
+  else return;
+  save(); refresh();
+});
+
+$('#addSvc').onclick = () => {
+  const name = $('#sn').value.trim(), dur = +$('#sd').value, price = +$('#sp').value;
+  if (!name || dur < 15) return alert('Scrie numele și durata (minim 15 minute).');
+  db.services.push({ id: db.nid++, name, dur, price: price || 0 });
+  $('#sn').value = $('#sd').value = $('#sp').value = ''; save(); refresh();
+};
+$('#addStf').onclick = () => {
+  const name = $('#tn').value.trim(); if (!name) return;
+  db.staff.push({ id: db.nid++, name }); $('#tn').value = ''; save(); refresh();
+};
+$('#reset').onclick = () => {
+  if (!confirm('Ștergi toate datele de test?')) return;
+  db = JSON.parse(JSON.stringify(DEF)); save(); pick = null; refresh();
+};
+
+$('#dt').value = today(); $('#dt').min = today();
+refresh();
+</script>
+</body>
+</html>
