@@ -49,6 +49,39 @@ export default function Dashboard() {
   const [form, setForm] = useState({ name: "", slug: "", city: "Craiova", address: "", phone: "" });
   const [svc, setSvc] = useState({ name: "", dur: "", price: "" });
   const [stfName, setStfName] = useState("");
+  const [calUrls, setCalUrls] = useState<Record<string, string>>({});
+  const [copied, setCopied] = useState("");
+
+  async function showCalendar(staffId: string) {
+    if (!salon) return;
+    setMsg("");
+    const { data: existing } = await supabase
+      .from("staff_calendar")
+      .select("token")
+      .eq("staff_id", staffId)
+      .maybeSingle();
+    let token = existing?.token as string | undefined;
+    if (!token) {
+      const { data, error } = await supabase
+        .from("staff_calendar")
+        .insert({ staff_id: staffId, salon_id: salon.id })
+        .select("token")
+        .single();
+      if (error || !data) return setMsg(error?.message ?? "Nu s-a putut crea linkul.");
+      token = data.token as string;
+    }
+    setCalUrls((c) => ({ ...c, [staffId]: `${window.location.origin}/calendar/${token}` }));
+  }
+
+  async function copyUrl(staffId: string) {
+    try {
+      await navigator.clipboard.writeText(calUrls[staffId]);
+      setCopied(staffId);
+      setTimeout(() => setCopied(""), 2000);
+    } catch {
+      setMsg("Nu am putut copia automat. Selectează linkul și copiază-l manual.");
+    }
+  }
 
   const loadData = useCallback(async (salonId: string) => {
     const [s, t, l] = await Promise.all([
@@ -284,6 +317,38 @@ export default function Dashboard() {
                       Șterge
                     </button>
                   </div>
+                  <div className="mt-1">
+                    {calUrls[p.id] ? (
+                      <div className="rounded border border-gray-300 p-2 text-sm">
+                        <p className="mb-1 font-semibold">Calendar pentru {p.name}</p>
+                        <input
+                          readOnly
+                          value={calUrls[p.id]}
+                          onFocus={(e) => e.target.select()}
+                          className={input + " text-xs"}
+                        />
+                        <div className="mt-2 flex flex-wrap items-center gap-3">
+                          <button onClick={() => copyUrl(p.id)} className="underline">
+                            {copied === p.id ? "Copiat" : "Copiază linkul"}
+                          </button>
+                          <a href={calUrls[p.id].replace(/^https?:/, "webcal:")} className="underline">
+                            Adaugă în calendarul iPhone
+                          </a>
+                        </div>
+                        <p className="mt-2 text-xs opacity-70">
+                          Linkul e personal: oricine îl are vede programările acestui specialist, cu numele și
+                          telefoanele clienților. Nu îl publica. Android: în Google Calendar (pe calculator)
+                          alege „Alte calendare” → „Din URL” și lipește linkul. Telefoanele actualizează
+                          calendarul abonat din când în când, deci o programare nouă poate apărea cu
+                          întârziere, uneori de câteva ore la Google Calendar.
+                        </p>
+                      </div>
+                    ) : (
+                      <button onClick={() => showCalendar(p.id)} className="text-sm underline">
+                        Link calendar telefon
+                      </button>
+                    )}
+                  </div>
                   {services.length === 0 ? (
                     <p className="text-sm opacity-70">Adaugă mai întâi servicii.</p>
                   ) : (
@@ -316,9 +381,14 @@ export default function Dashboard() {
             </div>
           </section>
 
-          <p className="mt-6 text-sm opacity-70">
-            Urmează pagina publică de rezervare, unde clienții aleg serviciul, specialistul și ora.
-          </p>
+          <div className="mt-6 flex flex-col gap-2 text-sm">
+            <a href="/dashboard/programari" className="underline">
+              Vezi programările
+            </a>
+            <a href={`/${salon.slug}`} target="_blank" className="underline">
+              Deschide pagina de rezervare a clienților
+            </a>
+          </div>
         </>
       )}
     </main>
