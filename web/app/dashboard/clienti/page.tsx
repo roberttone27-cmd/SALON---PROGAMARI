@@ -10,6 +10,7 @@ type Appt = {
   id: string;
   client_id: string;
   starts_at: string;
+  ends_at: string;
   status: Status;
   services: { name: string; price_lei: number } | null;
   staff: { name: string } | null;
@@ -31,6 +32,10 @@ const chip: Record<Status, string> = {
 const field =
   "w-full rounded-xl border border-line bg-white px-4 py-3 text-base text-ink placeholder:text-muted focus:border-brand";
 const card = "rounded-2xl bg-white shadow-[0_1px_2px_rgba(20,35,42,0.06)]";
+
+// o programare confirmată al cărei timp a trecut se consideră efectuată, dacă nu s-a ales altceva
+const autoDone = <T extends { status: string; ends_at: string }>(rows: T[]): T[] =>
+  rows.map((a) => (a.status === "confirmed" && new Date(a.ends_at).getTime() < Date.now() ? { ...a, status: "completed" } : a));
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("ro-RO", { day: "numeric", month: "short", year: "numeric" });
 const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
@@ -68,14 +73,14 @@ export default function ClientiPage() {
       supabase.from("clients").select("id,name,phone,notes,no_show_count").eq("salon_id", sid).order("name").range(0, 999),
       supabase
         .from("appointments")
-        .select("id,client_id,starts_at,status,services(name,price_lei),staff(name)")
+        .select("id,client_id,starts_at,ends_at,status,services(name,price_lei),staff(name)")
         .eq("salon_id", sid)
         .order("starts_at", { ascending: false })
         .limit(1000),
     ]);
     if (c.error) return setMsg(c.error.message);
     setClients((c.data as Client[]) ?? []);
-    setAppts((a.data as unknown as Appt[]) ?? []);
+    setAppts(autoDone((a.data as unknown as Appt[]) ?? []));
   }, []);
 
   useEffect(() => {

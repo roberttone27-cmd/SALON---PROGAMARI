@@ -60,6 +60,10 @@ function closedRanges(wh: Hours[], lo: number, hi: number): [number, number][] {
   if (cur < hi) out.push([cur, hi]);
   return out.filter(([x, y]) => y > x);
 }
+// o programare confirmată al cărei timp a trecut se consideră efectuată, dacă nu s-a ales altceva
+const autoDone = <T extends { status: string; ends_at: string }>(rows: T[]): T[] =>
+  rows.map((a) => (a.status === "confirmed" && new Date(a.ends_at).getTime() < Date.now() ? { ...a, status: "completed" } : a));
+
 const waLink = (phone: string) => {
   const d = phone.replace(/\D/g, "");
   return `https://wa.me/${d.startsWith("0") ? "40" + d.slice(1) : d}`;
@@ -94,7 +98,7 @@ export default function CalendarPage() {
       .lt("starts_at", to.toISOString())
       .order("starts_at");
     if (error) return setMsg(error.message);
-    setAppts((data as unknown as Appt[]) ?? []);
+    setAppts(autoDone((data as unknown as Appt[]) ?? []));
   }, []);
 
   useEffect(() => {
@@ -382,17 +386,21 @@ export default function CalendarPage() {
               )}
             </div>
 
-            {open.status === "confirmed" && (
+            {open.status !== "cancelled" && (
               <div className="mt-4 flex flex-wrap gap-2">
                 <button onClick={() => openEdit(open)} className="rounded-full bg-brand-soft px-4 py-2 text-sm font-semibold text-brand">
                   Mută / modifică
                 </button>
-                <button onClick={() => setStatus(open, "completed")} className="rounded-full border border-line px-4 py-2 text-sm font-semibold">
-                  Efectuată
-                </button>
-                <button onClick={() => setStatus(open, "no_show")} className="rounded-full border border-line px-4 py-2 text-sm font-semibold">
-                  Nu s-a prezentat
-                </button>
+                {open.status !== "completed" && (
+                  <button onClick={() => setStatus(open, "completed")} className="rounded-full border border-line px-4 py-2 text-sm font-semibold">
+                    Efectuată
+                  </button>
+                )}
+                {open.status !== "no_show" && (
+                  <button onClick={() => setStatus(open, "no_show")} className="rounded-full border border-line px-4 py-2 text-sm font-semibold">
+                    Nu s-a prezentat
+                  </button>
+                )}
                 <button onClick={() => setStatus(open, "cancelled")} className="rounded-full border border-line px-4 py-2 text-sm font-semibold text-danger">
                   Anulează
                 </button>

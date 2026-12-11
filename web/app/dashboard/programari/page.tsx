@@ -22,6 +22,10 @@ const statusLabel: Record<Appt["status"], string> = {
   no_show: "Nu s-a prezentat",
 };
 
+// o programare confirmată al cărei timp a trecut se consideră efectuată, dacă nu s-a ales altceva
+const autoDone = <T extends { status: string; ends_at: string }>(rows: T[]): T[] =>
+  rows.map((a) => (a.status === "confirmed" && new Date(a.ends_at).getTime() < Date.now() ? { ...a, status: "completed" } : a));
+
 const hhmm = (iso: string) =>
   new Date(iso).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
 const dayLabel = (iso: string) =>
@@ -54,7 +58,7 @@ export default function ProgramariPage() {
         setMsg(error.message);
         return;
       }
-      setAppts((data as unknown as Appt[]) ?? []);
+      setAppts(autoDone((data as unknown as Appt[]) ?? []));
     },
     []
   );
@@ -178,14 +182,18 @@ export default function ProgramariPage() {
                       <span className="text-sm text-muted">fără telefon</span>
                     )}
                   </div>
-                  {a.status === "confirmed" && (
+                  {a.status !== "cancelled" && (
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <button onClick={() => setStatus(a.id, "completed")} className={pill}>
-                        Efectuată
-                      </button>
-                      <button onClick={() => setStatus(a.id, "no_show")} className={pill}>
-                        Nu s-a prezentat
-                      </button>
+                      {a.status !== "completed" && (
+                        <button onClick={() => setStatus(a.id, "completed")} className={pill}>
+                          Efectuată
+                        </button>
+                      )}
+                      {a.status !== "no_show" && (
+                        <button onClick={() => setStatus(a.id, "no_show")} className={pill}>
+                          Nu s-a prezentat
+                        </button>
+                      )}
                       <button onClick={() => setStatus(a.id, "cancelled")} className={pill + " text-danger"}>
                         Anulează
                       </button>

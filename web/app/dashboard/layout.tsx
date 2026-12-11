@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { supabase } from "@/lib/supabase";
 
 const svg = "h-6 w-6";
 const tabs = [
@@ -52,6 +54,30 @@ const tabs = [
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const path = usePathname();
+
+  // programările confirmate al căror timp a trecut devin „efectuate" și în baza de date
+  useEffect(() => {
+    let stop = false;
+    async function run() {
+      const { data } = await supabase.auth.getUser();
+      if (!data.user || stop) return;
+      const { data: s } = await supabase.from("salons").select("id").eq("owner_id", data.user.id).limit(1);
+      if (!s || !s.length || stop) return;
+      await supabase
+        .from("appointments")
+        .update({ status: "completed" })
+        .eq("salon_id", s[0].id)
+        .eq("status", "confirmed")
+        .lt("ends_at", new Date().toISOString());
+    }
+    run();
+    const h = setInterval(run, 5 * 60 * 1000);
+    return () => {
+      stop = true;
+      clearInterval(h);
+    };
+  }, []);
+
   return (
     <>
       {children}
