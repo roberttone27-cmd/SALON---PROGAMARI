@@ -10,6 +10,7 @@ type Staff = { id: string; name: string };
 type Link = { staff_id: string; service_id: string };
 type Hours = { staff_id: string; weekday: number; start_time: string; end_time: string };
 type Slot = { t: number; ids: string[] };
+type Mine = { token: string; service_name: string; staff_name: string; starts_at: string; ends_at: string; status: string };
 type Done = { service: string; who: string; t: number; price: number; token: string | null };
 
 const STEP_MIN = 30;
@@ -65,6 +66,9 @@ export default function SalonPublicPage() {
   const [done, setDone] = useState<Done | null>(null);
   const [busy, setBusy] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [mine, setMine] = useState<Mine[]>([]);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [note, setNote] = useState("");
   const formRef = useRef<HTMLDivElement>(null);
 
   // Încarcă salonul și datele lui publice
@@ -90,6 +94,43 @@ export default function SalonPublicPage() {
       setLoading(false);
     })();
   }, [slug]);
+
+  // Programările făcute de pe acest telefon (le păstrăm în browser, ca să poată fi anulate fără link)
+  useEffect(() => {
+    if (!salon) return;
+    (async () => {
+      let tokens: string[] = [];
+      try {
+        tokens = JSON.parse(localStorage.getItem(`bk:${slug}`) ?? "[]");
+      } catch {}
+      const out: Mine[] = [];
+      for (const t of tokens) {
+        const { data } = await supabase.rpc("get_booking", { p_token: t });
+        const r = (data as Mine[] | null)?.[0];
+        if (r && r.status === "confirmed" && new Date(r.starts_at).getTime() > Date.now()) out.push({ ...r, token: t });
+      }
+      out.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+      setMine(out);
+      try {
+        localStorage.setItem(`bk:${slug}`, JSON.stringify(out.map((x) => x.token)));
+      } catch {}
+    })();
+  }, [salon, slug]);
+
+  async function cancelMine(token: string) {
+    const { data, error } = await supabase.rpc("cancel_booking", { p_token: token });
+    setConfirming(null);
+    if (error || data !== "cancelled") {
+      setNote(error ? error.message : "Programarea nu a putut fi anulată. Sună la salon.");
+      return;
+    }
+    setMine((m) => m.filter((x) => x.token !== token));
+    setNote("Programarea a fost anulată. Ora s-a eliberat.");
+    try {
+      const left = (JSON.parse(localStorage.getItem(`bk:${slug}`) ?? "[]") as string[]).filter((x) => x !== token);
+      localStorage.setItem(`bk:${slug}`, JSON.stringify(left));
+    } catch {}
+  }
 
   // Doar serviciile pe care le face cineva
   const offered = useMemo(
@@ -199,6 +240,12 @@ export default function SalonPublicPage() {
       }
       return setMsg(error.message);
     }
+    if (typeof token === "string") {
+      try {
+        const old = JSON.parse(localStorage.getItem(`bk:${slug}`) ?? "[]") as string[];
+        localStorage.setItem(`bk:${slug}`, JSON.stringify([...old, token]));
+      } catch {}
+    }
     const svc = services.find((s) => s.id === serviceId);
     setDone({
       service: svc?.name ?? "",
@@ -268,26 +315,18 @@ export default function SalonPublicPage() {
           <div className={card + " mt-4"}>
             <p className="font-semibold">Nu mai poți ajunge?</p>
             <p className="mt-1 text-sm text-muted">
-              Salvează linkul de mai jos. Cu el poți anula programarea oricând, fără să suni.
+              Deschide din nou această pagină de pe acest telefon și vei vedea programarea ta, cu butonul <b>Anulează</b>.
             </p>
-            <p className="mt-3 break-all rounded-xl bg-canvas px-3 py-2.5 text-xs">
-              {typeof window !== "undefined" ? window.location.origin : ""}/anuleaza/{done.token}
-            </p>
-            <div className="mt-3 flex gap-2">
-              <button
-                onClick={async () => {
-                  await navigator.clipboard.writeText(`${window.location.origin}/anuleaza/${done.token}`);
-                  setLinkCopied(true);
-                  setTimeout(() => setLinkCopied(false), 2000);
-                }}
-                className="flex-1 rounded-full bg-brand py-3 text-sm font-semibold text-white"
-              >
-                {linkCopied ? "Copiat" : "Copiază linkul"}
-              </button>
-              <a href={`/anuleaza/${done.token}`} className="flex-1 rounded-full border border-line py-3 text-center text-sm font-semibold">
-                Deschide
-              </a>
-            </div>
+            <button
+              onClick={async () => {
+                await navigator.clipboard.writeText(`${window.location.origin}/anuleaza/${done.token}`);
+                setLinkCopied(true);
+                setTimeout(() => setLinkCopied(false), 2000);
+              }}
+              className="mt-3 text-sm text-muted underline"
+            >
+              {linkCopied ? "Link copiat" : "Vrei să anulezi de pe alt telefon? Copiază linkul de rezervă"}
+            </button>
           </div>
         )}
 
@@ -338,6 +377,50 @@ export default function SalonPublicPage() {
           </a>
         )}
       </header>
+
+      {note && <p className="mt-4 rounded-xl bg-brand-soft px-4 py-3 text-sm font-semibold text-brand">{note}</p>}
+
+      {mine.length > 0 && (
+        <section className={card + " mt-4"}>
+          <h2 className="font-heading text-xl font-semibold">{mine.length === 1 ? "Programarea ta" : "Programările tale"}</h2>
+          <ul className="mt-3 space-y-3">
+            {mine.map((m) => {
+              const st = new Date(m.starts_at);
+              return (
+                <li key={m.token} className="rounded-xl bg-canvas p-4">
+                  <p className="font-heading text-3xl font-semibold leading-none">{hhmm(st.getTime())}</p>
+                  <p className="mt-1 capitalize">
+                    {st.toLocaleDateString("ro-RO", { weekday: "long", day: "numeric", month: "long" })}
+                  </p>
+                  <p className="mt-1 text-sm text-muted">
+                    {m.service_name} · {m.staff_name}
+                  </p>
+                  {confirming === m.token ? (
+                    <div className="mt-3 flex gap-2">
+                      <button onClick={() => cancelMine(m.token)} className="flex-1 rounded-full bg-danger py-2.5 text-sm font-semibold text-white">
+                        Da, anulează
+                      </button>
+                      <button onClick={() => setConfirming(null)} className="flex-1 rounded-full border border-line bg-white py-2.5 text-sm font-semibold">
+                        Nu, păstrez
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        setNote("");
+                        setConfirming(m.token);
+                      }}
+                      className="mt-3 rounded-full border border-danger px-5 py-2 text-sm font-semibold text-danger"
+                    >
+                      Anulează programarea
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {offered.length === 0 ? (
         <p className="mt-8 text-muted">Salonul nu a configurat încă serviciile pentru rezervări online.</p>
