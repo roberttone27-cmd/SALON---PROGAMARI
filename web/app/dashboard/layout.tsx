@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { fillSeries, horizonDate, ymd, type Series } from "@/lib/recurring";
 
 const svg = "h-6 w-6";
 const tabs = [
@@ -69,6 +70,23 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         .eq("salon_id", s[0].id)
         .eq("status", "confirmed")
         .lt("ends_at", new Date().toISOString());
+
+      // seriile recurente active: pregătim programările până la ~6 luni înainte
+      const until = horizonDate();
+      const { data: ser, error } = await supabase
+        .from("recurring_series")
+        .select("*")
+        .eq("salon_id", s[0].id)
+        .eq("active", true)
+        .lt("generated_until", ymd(until));
+      if (error || !ser || !ser.length || stop) return;
+      const { data: svcs } = await supabase.from("services").select("id,duration_min").eq("salon_id", s[0].id);
+      for (const row of ser as Series[]) {
+        const dur = (svcs ?? []).find((x: { id: string }) => x.id === row.service_id)?.duration_min;
+        if (!dur || stop) continue;
+        const r = await fillSeries(row, dur, until, row.generated_until);
+        if (!r.error) await supabase.from("recurring_series").update({ generated_until: ymd(until) }).eq("id", row.id);
+      }
     }
     run();
     const h = setInterval(run, 5 * 60 * 1000);

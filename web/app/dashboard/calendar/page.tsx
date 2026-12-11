@@ -143,8 +143,9 @@ export default function CalendarPage() {
 
   async function cancelSeries(a: Appt) {
     if (!seriesId) return;
-    if (!confirm("Anulezi această programare și toate cele următoare din serie? Orele devin din nou libere.")) return;
+    if (!confirm("Oprești repetarea? Se anulează această programare și toate cele următoare din serie, iar orele devin din nou libere.")) return;
     setMsg("");
+    await supabase.from("recurring_series").update({ active: false }).eq("id", seriesId);
     const { error } = await supabase
       .from("appointments")
       .update({ status: "cancelled" })
@@ -439,7 +440,7 @@ export default function CalendarPage() {
                 </button>
                 {seriesId && (
                   <button onClick={() => cancelSeries(open)} className="rounded-full border border-line px-4 py-2 text-sm font-semibold text-danger">
-                    Anulează și următoarele din serie
+                    Oprește repetarea (anulează și următoarele)
                   </button>
                 )}
               </div>
