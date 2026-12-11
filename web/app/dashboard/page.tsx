@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import WorkingHours from "./WorkingHours";
 import TimeOff from "./TimeOff";
+import PushSetup from "./PushSetup";
 
 type Salon = {
   id: string;
@@ -280,6 +281,14 @@ export default function Dashboard() {
                 Deschide
               </a>
             </div>
+          </section>
+
+          <section className={card}>
+            <h2 className="mb-1 font-heading text-xl font-semibold">Notificări pe telefon</h2>
+            <p className="mb-3 text-sm text-muted">
+              Primești o notificare în clipa în care un client face sau anulează o programare, chiar și cu aplicația închisă.
+            </p>
+            <PushSetup salonId={salon.id} />
           </section>
 
           <section className={card}>

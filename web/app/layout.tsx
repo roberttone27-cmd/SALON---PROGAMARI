@@ -6,6 +6,8 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Programări online",
   description: "Programează-te online la salon, în câteva secunde.",
+  icons: { apple: "/icons/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "Programări", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

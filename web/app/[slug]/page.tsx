@@ -124,6 +124,11 @@ export default function SalonPublicPage() {
       setNote(error ? error.message : "Programarea nu a putut fi anulată. Sună la salon.");
       return;
     }
+    fetch("/api/notify", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token, event: "cancel" }),
+    }).catch(() => {});
     setMine((m) => m.filter((x) => x.token !== token));
     setNote("Programarea a fost anulată. Ora s-a eliberat.");
     try {
@@ -241,6 +246,11 @@ export default function SalonPublicPage() {
       return setMsg(error.message);
     }
     if (typeof token === "string") {
+      fetch("/api/notify", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token, event: "new" }),
+      }).catch(() => {});
       try {
         const old = JSON.parse(localStorage.getItem(`bk:${slug}`) ?? "[]") as string[];
         localStorage.setItem(`bk:${slug}`, JSON.stringify([...old, token]));

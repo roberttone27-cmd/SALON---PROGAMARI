@@ -56,6 +56,13 @@ export default function AnuleazaPage() {
     setBusy(false);
     if (error) return setMsg(error.message);
     setResult(data as string);
+    if (data === "cancelled") {
+      fetch("/api/notify", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token, event: "cancel" }),
+      }).catch(() => {});
+    }
     if (data === "cancelled" && b) setB({ ...b, status: "cancelled" });
   }
 
