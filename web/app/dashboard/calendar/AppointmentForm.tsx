@@ -46,6 +46,9 @@ export default function AppointmentForm(props: {
   const [matches, setMatches] = useState<Found[]>([]);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [repeat, setRepeat] = useState("none");
+  const [count, setCount] = useState("8");
+  const [result, setResult] = useState<{ created: number; skipped: string[] } | null>(null);
 
   const offered = useMemo(
     () => services.filter((s) => links.some((l) => l.staff_id === staffId && l.service_id === s.id)),
@@ -118,15 +121,45 @@ export default function AppointmentForm(props: {
           cid = ins.data.id as string;
         }
       }
-      ({ error } = await supabase.from("appointments").insert({
-        salon_id: salonId,
-        staff_id: staffId,
-        service_id: serviceId,
-        client_id: cid,
-        starts_at: start.toISOString(),
-        ends_at: end.toISOString(),
-        source: "manual",
-      }));
+      const stepDays = repeat === "none" ? 0 : Number(repeat);
+      const total = stepDays ? Math.max(2, Math.min(26, Number(count) || 2)) : 1;
+      const seriesId = stepDays ? crypto.randomUUID() : null;
+      const skipped: string[] = [];
+      let created = 0;
+      for (let i = 0; i < total; i++) {
+        const st = new Date(y, m - 1, d + i * stepDays, hh, mm);
+        const en = new Date(st.getTime() + svc.duration_min * 60000);
+        const r = await supabase.from("appointments").insert({
+          salon_id: salonId,
+          staff_id: staffId,
+          service_id: serviceId,
+          client_id: cid,
+          starts_at: st.toISOString(),
+          ends_at: en.toISOString(),
+          source: "manual",
+          ...(seriesId ? { series_id: seriesId } : {}),
+        });
+        if (r.error) {
+          if (r.error.code === "23P01") {
+            skipped.push(st.toLocaleDateString("ro-RO", { day: "numeric", month: "short" }));
+            continue;
+          }
+          setBusy(false);
+          const text = r.error.message.includes("series_id")
+            ? "Pentru programări recurente trebuie rulat un script în baza de date (sql/003-serii.sql)."
+            : r.error.message;
+          if (created > 0) return setResult({ created, skipped: [...skipped, "restul, din cauza unei erori: " + text] });
+          return setMsg(text);
+        }
+        created++;
+      }
+      setBusy(false);
+      if (!stepDays) {
+        if (created === 0) return setMsg("La ora aceasta specialistul are deja o programare. Alege altă oră.");
+        return onSaved(date);
+      }
+      if (created === 0) return setMsg("Nu s-a creat nicio programare: toate orele sunt ocupate.");
+      return setResult({ created, skipped });
     }
     setBusy(false);
     if (error) {
@@ -138,6 +171,30 @@ export default function AppointmentForm(props: {
     }
     onSaved(date);
   }
+
+  if (result)
+    return (
+      <div className="fixed inset-0 z-40 flex items-end bg-black/40">
+        <div className="mx-auto w-full max-w-md rounded-t-3xl bg-white p-5 pb-8">
+          <h2 className="font-heading text-2xl font-semibold">
+            {result.created} {result.created === 1 ? "programare creată" : "programări create"}
+          </h2>
+          {result.skipped.length > 0 && (
+            <p className="mt-2 text-sm text-muted">
+              Nu s-au putut crea pentru: {result.skipped.join(", ")}. La acele date specialistul avea deja o programare.
+            </p>
+          )}
+          <button onClick={() => onSaved(date)} className="mt-5 w-full rounded-full bg-brand py-3.5 font-semibold text-white">
+            Gata
+          </button>
+        </div>
+      </div>
+    );
+
+  const weekdayName = (() => {
+    const [yy, mo, dd] = date.split("-").map(Number);
+    return new Date(yy, mo - 1, dd).toLocaleDateString("ro-RO", { weekday: "long" });
+  })();
 
   return (
     <div className="fixed inset-0 z-40 flex items-end bg-black/40" onClick={onClose}>
@@ -232,6 +289,40 @@ export default function AppointmentForm(props: {
                 </div>
               )}
               {clientId && <p className="text-xs font-semibold text-brand">Client existent selectat.</p>}
+            </div>
+          )}
+
+          {!edit && (
+            <div className="space-y-3 border-t border-line pt-4">
+              <label className="block text-sm text-muted">
+                Repetare
+                <select className={field + " mt-1"} value={repeat} onChange={(e) => setRepeat(e.target.value)}>
+                  <option value="none">Nu se repetă</option>
+                  <option value="7">În fiecare săptămână</option>
+                  <option value="14">La două săptămâni</option>
+                  <option value="28">La patru săptămâni</option>
+                </select>
+              </label>
+              {repeat !== "none" && (
+                <>
+                  <label className="block text-sm text-muted">
+                    Număr de programări (maxim 26)
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={2}
+                      max={26}
+                      className={field + " mt-1"}
+                      value={count}
+                      onChange={(e) => setCount(e.target.value)}
+                    />
+                  </label>
+                  <p className="text-xs text-muted">
+                    {repeat === "7" ? "În fiecare" : repeat === "14" ? "La două săptămâni, în" : "La patru săptămâni, în"} {weekdayName} la{" "}
+                    {time}, de {Math.max(2, Math.min(26, Number(count) || 2))} ori. Datele ocupate se sar.
+                  </p>
+                </>
+              )}
             </div>
           )}
         </div>

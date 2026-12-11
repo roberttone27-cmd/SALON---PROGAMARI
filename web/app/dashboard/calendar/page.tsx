@@ -83,6 +83,7 @@ export default function CalendarPage() {
   const [open, setOpen] = useState<Appt | null>(null);
   const [services, setServices] = useState<FService[]>([]);
   const [links, setLinks] = useState<FLink[]>([]);
+  const [seriesId, setSeriesId] = useState<string | null>(null);
   const [form, setForm] = useState<{ edit: EditTarget | null; staffId?: string; date: string; time: string } | null>(null);
   const [showCancelled, setShowCancelled] = useState(false);
   const [msg, setMsg] = useState("");
@@ -125,6 +126,35 @@ export default function CalendarPage() {
   useEffect(() => {
     if (salonId) loadDay(salonId, day);
   }, [salonId, day, loadDay]);
+
+  // programările recurente: aflăm dacă cea deschisă face parte dintr-o serie (coloana poate lipsi, atunci ignorăm)
+  useEffect(() => {
+    setSeriesId(null);
+    if (!open) return;
+    let off = false;
+    (async () => {
+      const { data, error } = await supabase.from("appointments").select("series_id").eq("id", open.id).limit(1);
+      if (!off && !error && data && data.length) setSeriesId((data[0] as { series_id: string | null }).series_id ?? null);
+    })();
+    return () => {
+      off = true;
+    };
+  }, [open]);
+
+  async function cancelSeries(a: Appt) {
+    if (!seriesId) return;
+    if (!confirm("Anulezi această programare și toate cele următoare din serie? Orele devin din nou libere.")) return;
+    setMsg("");
+    const { error } = await supabase
+      .from("appointments")
+      .update({ status: "cancelled" })
+      .eq("series_id", seriesId)
+      .eq("status", "confirmed")
+      .gte("starts_at", a.starts_at);
+    if (error) return setMsg(error.message);
+    setOpen(null);
+    await loadDay(salonId, day);
+  }
 
   function openNew(staffId?: string, time?: string) {
     const now = new Date();
@@ -364,7 +394,10 @@ export default function CalendarPage() {
                   {staff.find((p) => p.id === open.staff_id)?.name} · {Number(open.services?.price_lei ?? 0)} lei
                 </p>
               </div>
-              <span className="rounded-full bg-canvas px-3 py-1 text-xs font-semibold">{statusLabel[open.status]}</span>
+              <span className="rounded-full bg-canvas px-3 py-1 text-xs font-semibold">
+                {seriesId ? "↻ " : ""}
+                {statusLabel[open.status]}
+              </span>
             </div>
 
             <div className="mt-4 rounded-xl bg-canvas p-4">
@@ -404,6 +437,11 @@ export default function CalendarPage() {
                 <button onClick={() => setStatus(open, "cancelled")} className="rounded-full border border-line px-4 py-2 text-sm font-semibold text-danger">
                   Anulează
                 </button>
+                {seriesId && (
+                  <button onClick={() => cancelSeries(open)} className="rounded-full border border-line px-4 py-2 text-sm font-semibold text-danger">
+                    Anulează și următoarele din serie
+                  </button>
+                )}
               </div>
             )}
             <button onClick={() => setOpen(null)} className="mt-4 w-full rounded-full bg-canvas py-3 font-semibold">
