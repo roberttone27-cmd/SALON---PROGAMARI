@@ -98,7 +98,7 @@ export default function ProgramariPage() {
     await load(salonId, next);
   }
 
-  if (loading) return <main className="mx-auto mt-16 max-w-md p-4">Se încarcă...</main>;
+  if (loading) return <main className="mx-auto max-w-md px-4 pt-10 text-muted">Se încarcă...</main>;
 
   // grupare pe zile
   const days: { key: string; label: string; items: Appt[] }[] = [];
@@ -112,60 +112,77 @@ export default function ProgramariPage() {
     g.items.push(a);
   }
 
-  return (
-    <main className="mx-auto mt-10 max-w-xl p-4 pb-20">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Programări</h1>
-        <a href="/dashboard" className="text-sm underline">
-          ← Înapoi la {salonName}
-        </a>
-      </div>
+  const chip: Record<Appt["status"], string> = {
+    confirmed: "bg-brand-soft text-brand",
+    completed: "bg-emerald-100 text-emerald-800",
+    no_show: "bg-amber-100 text-amber-800",
+    cancelled: "bg-line text-muted",
+  };
+  const pill = "rounded-full border border-line px-4 py-2 text-sm font-semibold transition-colors hover:border-brand";
 
-      <label className="mt-3 flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={showPast} onChange={togglePast} />
+  return (
+    <main className="mx-auto max-w-md px-4 pb-28 pt-6">
+      <h1 className="font-heading text-2xl font-semibold">Programări</h1>
+      <p className="text-sm text-muted">{salonName}</p>
+
+      <label className="mt-3 flex items-center gap-2 text-sm text-muted">
+        <input type="checkbox" checked={showPast} onChange={togglePast} className="accent-[#0f5c5c]" />
         Arată și ultimele 30 de zile
       </label>
 
-      {msg && <p className="mt-4 font-semibold text-red-600">{msg}</p>}
+      {msg && <p className="mt-4 font-semibold text-danger">{msg}</p>}
 
       {days.length === 0 ? (
-        <p className="mt-8 opacity-70">Nu ai nicio programare. Când un client rezervă, apare aici.</p>
+        <div className="mt-6 rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(20,35,42,0.06)]">
+          <p className="font-semibold">Nu ai nicio programare</p>
+          <p className="mt-1 text-sm text-muted">
+            Trimite clienților linkul paginii de rezervare (îl găsești la Setări). Când cineva rezervă, apare aici.
+          </p>
+        </div>
       ) : (
         days.map((d) => (
           <section key={d.key} className="mt-6">
-            <h2 className="mb-2 text-lg font-semibold capitalize">{d.label}</h2>
-            <ul className="space-y-2">
+            <h2 className="mb-2 font-heading text-lg font-semibold capitalize">{d.label}</h2>
+            <ul className="space-y-3">
               {d.items.map((a) => (
                 <li
                   key={a.id}
                   className={
-                    "rounded border border-gray-300 p-3 " + (a.status === "cancelled" ? "opacity-50" : "")
+                    "rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(20,35,42,0.06)] " +
+                    (a.status === "cancelled" ? "opacity-60" : "")
                   }
                 >
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="font-semibold">
-                        {hhmm(a.starts_at)}–{hhmm(a.ends_at)} · {a.services?.name ?? "Serviciu șters"}
+                      <p className="font-heading text-2xl font-semibold leading-none">
+                        {hhmm(a.starts_at)}
+                        <span className="ml-1 text-base font-normal text-muted">– {hhmm(a.ends_at)}</span>
                       </p>
-                      <p className="text-sm">
-                        {a.clients?.name} ·{" "}
-                        <a className="underline" href={`tel:${a.clients?.phone}`}>
-                          {a.clients?.phone}
-                        </a>
-                      </p>
-                      <p className="text-sm opacity-70">cu {a.staff?.name}</p>
+                      <p className="mt-2 font-semibold">{a.services?.name ?? "Serviciu șters"}</p>
+                      <p className="text-sm text-muted">cu {a.staff?.name}</p>
                     </div>
-                    <span className="text-xs opacity-70">{statusLabel[a.status]}</span>
+                    <span className={"rounded-full px-3 py-1 text-xs font-semibold " + chip[a.status]}>
+                      {statusLabel[a.status]}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
+                    <p className="text-sm font-semibold">{a.clients?.name}</p>
+                    <a
+                      href={`tel:${a.clients?.phone}`}
+                      className="rounded-full bg-brand-soft px-4 py-1.5 text-sm font-semibold text-brand"
+                    >
+                      {a.clients?.phone}
+                    </a>
                   </div>
                   {a.status === "confirmed" && (
-                    <div className="mt-2 flex flex-wrap gap-3 text-sm">
-                      <button onClick={() => setStatus(a.id, "completed")} className="underline">
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button onClick={() => setStatus(a.id, "completed")} className={pill}>
                         Efectuată
                       </button>
-                      <button onClick={() => setStatus(a.id, "no_show")} className="underline">
+                      <button onClick={() => setStatus(a.id, "no_show")} className={pill}>
                         Nu s-a prezentat
                       </button>
-                      <button onClick={() => setStatus(a.id, "cancelled")} className="text-red-600 underline">
+                      <button onClick={() => setStatus(a.id, "cancelled")} className={pill + " text-danger"}>
                         Anulează
                       </button>
                     </div>

@@ -34,8 +34,10 @@ function slugify(t: string) {
     .slice(0, 40);
 }
 
-const input = "w-full rounded border border-gray-400 bg-white p-2 text-black";
-const card = "mt-6 rounded border border-gray-300 p-4";
+const input =
+  "w-full rounded-xl border border-line bg-white px-4 py-3 text-base text-ink placeholder:text-muted focus:border-brand";
+const card = "mt-4 rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(20,35,42,0.06)]";
+const btn = "rounded-full bg-brand px-5 py-3 font-semibold text-white transition-opacity hover:opacity-90";
 
 export default function Dashboard() {
   const router = useRouter();
@@ -51,6 +53,7 @@ export default function Dashboard() {
   const [stfName, setStfName] = useState("");
   const [calUrls, setCalUrls] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState("");
+  const [linkCopied, setLinkCopied] = useState(false);
 
   async function showCalendar(staffId: string) {
     if (!salon) return;
@@ -216,18 +219,18 @@ export default function Dashboard() {
     router.replace("/login");
   }
 
-  if (loading) return <main className="mx-auto mt-16 max-w-md p-4">Se încarcă...</main>;
+  if (loading) return <main className="mx-auto max-w-md px-4 pt-10 text-muted">Se încarcă...</main>;
 
   return (
-    <main className="mx-auto mt-10 max-w-xl p-4 pb-20">
+    <main className="mx-auto max-w-md px-4 pb-28 pt-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{salon ? salon.name : "Creează-ți salonul"}</h1>
-        <button onClick={logout} className="text-sm underline">
+        <h1 className="font-heading text-2xl font-semibold">{salon ? salon.name : "Creează-ți salonul"}</h1>
+        <button onClick={logout} className="text-sm text-muted underline">
           Ieși din cont
         </button>
       </div>
 
-      {msg && <p className="mt-4 font-semibold text-red-600">{msg}</p>}
+      {msg && <p className="mt-4 font-semibold text-danger">{msg}</p>}
 
       {!salon ? (
         <div className="mt-6 space-y-3">
@@ -242,32 +245,56 @@ export default function Dashboard() {
               />
             </label>
           ))}
-          <button onClick={createSalon} className="rounded bg-black px-4 py-2 text-white">
+          <button onClick={createSalon} className={btn}>
             Creează salonul
           </button>
         </div>
       ) : (
         <>
-          <p className="mt-2 text-sm opacity-70">
-            Adresa publică: <span className="font-mono">/{salon.slug}</span> · {salon.city}
-            {salon.address ? `, ${salon.address}` : ""}
-          </p>
+          <section className={card + " bg-brand-soft"}>
+            <h2 className="font-heading text-xl font-semibold">Pagina ta de rezervare</h2>
+            <p className="mt-1 text-sm text-muted">
+              Trimite linkul clienților pe WhatsApp sau pune-l în bio pe Instagram.
+            </p>
+            <p className="mt-3 break-all rounded-xl bg-white px-4 py-3 text-sm font-semibold">
+              {typeof window !== "undefined" ? window.location.origin : ""}/{salon.slug}
+            </p>
+            <div className="mt-3 flex gap-2">
+              <button
+                onClick={async () => {
+                  await navigator.clipboard.writeText(`${window.location.origin}/${salon.slug}`);
+                  setLinkCopied(true);
+                  setTimeout(() => setLinkCopied(false), 2000);
+                }}
+                className={btn}
+              >
+                {linkCopied ? "Copiat" : "Copiază linkul"}
+              </button>
+              <a
+                href={`/${salon.slug}`}
+                target="_blank"
+                className="rounded-full border border-brand px-5 py-3 font-semibold text-brand"
+              >
+                Deschide
+              </a>
+            </div>
+          </section>
 
           <section className={card}>
-            <h2 className="mb-3 text-lg font-semibold">Servicii</h2>
+            <h2 className="mb-3 font-heading text-xl font-semibold">Servicii</h2>
             {services.length === 0 && (
-              <p className="text-sm opacity-70">Nu ai niciun serviciu încă. Adaugă primul mai jos.</p>
+              <p className="text-sm text-muted">Nu ai niciun serviciu încă. Adaugă primul mai jos.</p>
             )}
-            <ul className="divide-y divide-gray-200">
+            <ul className="divide-y divide-line">
               {services.map((s) => (
                 <li key={s.id} className="flex items-center justify-between py-2">
                   <span>
                     {s.name}
-                    <span className="ml-2 text-sm opacity-70">
+                    <span className="ml-2 text-sm text-muted">
                       {s.duration_min} min · {Number(s.price_lei)} lei
                     </span>
                   </span>
-                  <button onClick={() => deleteService(s.id)} className="text-sm text-red-600 underline">
+                  <button onClick={() => deleteService(s.id)} className="text-sm text-danger underline">
                     Șterge
                   </button>
                 </li>
@@ -294,32 +321,32 @@ export default function Dashboard() {
                 value={svc.price}
                 onChange={(e) => setSvc({ ...svc, price: e.target.value })}
               />
-              <button onClick={addService} className="rounded bg-black px-3 py-2 text-white">
+              <button onClick={addService} className={btn}>
                 Adaugă
               </button>
             </div>
           </section>
 
           <section className={card}>
-            <h2 className="mb-1 text-lg font-semibold">Specialiști</h2>
-            <p className="mb-3 text-sm opacity-70">
+            <h2 className="mb-1 font-heading text-xl font-semibold">Specialiști</h2>
+            <p className="mb-3 text-sm text-muted">
               Bifează ce servicii face fiecare. Programul implicit este luni-vineri, 09:00-18:00.
             </p>
             {staff.length === 0 && (
-              <p className="text-sm opacity-70">Nu ai niciun specialist încă. Adaugă-te pe tine sau pe colegi.</p>
+              <p className="text-sm text-muted">Nu ai niciun specialist încă. Adaugă-te pe tine sau pe colegi.</p>
             )}
             <ul className="space-y-4">
               {staff.map((p) => (
                 <li key={p.id}>
                   <div className="flex items-center justify-between">
                     <strong>{p.name}</strong>
-                    <button onClick={() => deleteStaff(p.id)} className="text-sm text-red-600 underline">
+                    <button onClick={() => deleteStaff(p.id)} className="text-sm text-danger underline">
                       Șterge
                     </button>
                   </div>
                   <div className="mt-1">
                     {calUrls[p.id] ? (
-                      <div className="rounded border border-gray-300 p-2 text-sm">
+                      <div className="mt-2 rounded-xl bg-canvas p-3 text-sm">
                         <p className="mb-1 font-semibold">Calendar pentru {p.name}</p>
                         <input
                           readOnly
@@ -335,7 +362,7 @@ export default function Dashboard() {
                             Adaugă în calendarul iPhone
                           </a>
                         </div>
-                        <p className="mt-2 text-xs opacity-70">
+                        <p className="mt-2 text-xs text-muted">
                           Linkul e personal: oricine îl are vede programările acestui specialist, cu numele și
                           telefoanele clienților. Nu îl publica. Android: în Google Calendar (pe calculator)
                           alege „Alte calendare” → „Din URL” și lipește linkul. Telefoanele actualizează
@@ -350,7 +377,7 @@ export default function Dashboard() {
                     )}
                   </div>
                   {services.length === 0 ? (
-                    <p className="text-sm opacity-70">Adaugă mai întâi servicii.</p>
+                    <p className="text-sm text-muted">Adaugă mai întâi servicii.</p>
                   ) : (
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
                       {services.map((s) => (
@@ -375,20 +402,12 @@ export default function Dashboard() {
                 value={stfName}
                 onChange={(e) => setStfName(e.target.value)}
               />
-              <button onClick={addStaff} className="rounded bg-black px-4 py-2 text-white">
+              <button onClick={addStaff} className={btn}>
                 Adaugă
               </button>
             </div>
           </section>
 
-          <div className="mt-6 flex flex-col gap-2 text-sm">
-            <a href="/dashboard/programari" className="underline">
-              Vezi programările
-            </a>
-            <a href={`/${salon.slug}`} target="_blank" className="underline">
-              Deschide pagina de rezervare a clienților
-            </a>
-          </div>
         </>
       )}
     </main>
