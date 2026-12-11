@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
@@ -10,9 +10,14 @@ type Staff = { id: string; name: string };
 type Link = { staff_id: string; service_id: string };
 type Hours = { staff_id: string; weekday: number; start_time: string; end_time: string };
 type Slot = { t: number; ids: string[] };
+type Done = { service: string; who: string; t: number; price: number };
 
-const input = "w-full rounded border border-gray-400 bg-white p-2 text-black";
 const STEP_MIN = 30;
+const DAYS_AHEAD = 21;
+
+const field =
+  "w-full rounded-xl border border-line bg-white px-4 py-3.5 text-base text-ink placeholder:text-muted focus:border-brand";
+const card = "rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(20,35,42,0.06)]";
 
 function toDateInput(d: Date) {
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -21,6 +26,21 @@ function toDateInput(d: Date) {
 }
 const hhmm = (t: number) =>
   new Date(t).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
+const initials = (n: string) =>
+  n
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="min-h-screen bg-canvas">
+      <div className="mx-auto max-w-md px-4 pb-20 pt-6">{children}</div>
+    </main>
+  );
+}
 
 export default function SalonPublicPage() {
   const params = useParams<{ slug: string }>();
@@ -42,8 +62,9 @@ export default function SalonPublicPage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [msg, setMsg] = useState("");
-  const [done, setDone] = useState("");
+  const [done, setDone] = useState<Done | null>(null);
   const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLDivElement>(null);
 
   // Încarcă salonul și datele lui publice
   useEffect(() => {
@@ -78,6 +99,21 @@ export default function SalonPublicPage() {
     () => staff.filter((p) => links.some((l) => l.staff_id === p.id && l.service_id === serviceId)),
     [staff, links, serviceId]
   );
+
+  // Zilele din bandă
+  const days = useMemo(() => {
+    const out: { key: string; wd: string; num: number }[] = [];
+    const base = new Date();
+    for (let i = 0; i < DAYS_AHEAD; i++) {
+      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+      out.push({
+        key: toDateInput(d),
+        wd: d.toLocaleDateString("ro-RO", { weekday: "short" }).replace(".", "").slice(0, 3),
+        num: d.getDate(),
+      });
+    }
+    return out;
+  }, []);
 
   // Calculează orele libere
   useEffect(() => {
@@ -131,6 +167,12 @@ export default function SalonPublicPage() {
     };
   }, [salon, services, serviceId, staffChoice, date, hours, eligibleStaff]);
 
+  function pick(s: Slot) {
+    setPicked(s);
+    setMsg("");
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+  }
+
   async function book() {
     setMsg("");
     if (!salon || !picked) return setMsg("Alege o oră disponibilă.");
@@ -157,143 +199,287 @@ export default function SalonPublicPage() {
       return setMsg(error.message);
     }
     const svc = services.find((s) => s.id === serviceId);
-    const who = staff.find((p) => p.id === staffId)?.name;
-    setDone(
-      `Programarea ta este confirmată: ${svc?.name}, ${new Date(picked.t).toLocaleDateString("ro-RO", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-      })}, ora ${hhmm(picked.t)}, cu ${who}.`
-    );
+    setDone({
+      service: svc?.name ?? "",
+      who: staff.find((p) => p.id === staffId)?.name ?? "",
+      t: picked.t,
+      price: Number(svc?.price_lei ?? 0),
+    });
+    window.scrollTo({ top: 0 });
   }
 
-  if (loading) return <main className="mx-auto mt-16 max-w-md p-4">Se încarcă...</main>;
+  if (loading)
+    return (
+      <Shell>
+        <p className="pt-10 text-muted">Se încarcă...</p>
+      </Shell>
+    );
+
   if (!salon)
     return (
-      <main className="mx-auto mt-16 max-w-md p-4">
-        <h1 className="text-xl font-bold">Salonul nu a fost găsit</h1>
-        <p className="mt-2 opacity-70">Verifică adresa și încearcă din nou.</p>
-      </main>
+      <Shell>
+        <div className={card + " mt-10"}>
+          <h1 className="font-heading text-2xl font-semibold">Salonul nu a fost găsit</h1>
+          <p className="mt-2 text-muted">Verifică adresa din link și încearcă din nou.</p>
+        </div>
+      </Shell>
     );
 
   if (done)
     return (
-      <main className="mx-auto mt-16 max-w-md p-4">
-        <h1 className="text-2xl font-bold">{salon.name}</h1>
-        <p className="mt-4 font-semibold text-green-700">{done}</p>
-        {salon.phone && <p className="mt-2 text-sm opacity-70">Dacă ai nevoie să modifici ceva, sună la {salon.phone}.</p>}
-        <button onClick={() => window.location.reload()} className="mt-6 rounded border border-gray-500 px-4 py-2">
+      <Shell>
+        <div className="pt-6 text-center">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand text-3xl text-white">✓</div>
+          <h1 className="mt-4 font-heading text-3xl font-semibold">Programarea ta e confirmată</h1>
+          <p className="mt-1 text-muted">Te așteptăm la {salon.name}.</p>
+        </div>
+
+        <div className={card + " mt-6"}>
+          <p className="font-heading text-5xl font-semibold leading-none">{hhmm(done.t)}</p>
+          <p className="mt-2 text-lg capitalize">
+            {new Date(done.t).toLocaleDateString("ro-RO", { weekday: "long", day: "numeric", month: "long" })}
+          </p>
+          <dl className="mt-5 divide-y divide-line border-t border-line text-sm">
+            <div className="flex justify-between gap-4 py-3">
+              <dt className="text-muted">Serviciu</dt>
+              <dd className="text-right font-semibold">{done.service}</dd>
+            </div>
+            <div className="flex justify-between gap-4 py-3">
+              <dt className="text-muted">Specialist</dt>
+              <dd className="text-right font-semibold">{done.who}</dd>
+            </div>
+            <div className="flex justify-between gap-4 py-3">
+              <dt className="text-muted">De plată la salon</dt>
+              <dd className="text-right font-semibold">{done.price} lei</dd>
+            </div>
+            <div className="flex justify-between gap-4 py-3">
+              <dt className="text-muted">Adresa</dt>
+              <dd className="text-right font-semibold">
+                {salon.address ? `${salon.address}, ` : ""}
+                {salon.city}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        {salon.phone && (
+          <a
+            href={`tel:${salon.phone.replace(/\s/g, "")}`}
+            className="mt-4 block rounded-full bg-brand-soft py-3.5 text-center font-semibold text-brand"
+          >
+            Sună la salon: {salon.phone}
+          </a>
+        )}
+        <button
+          onClick={() => window.location.reload()}
+          className="mt-3 w-full rounded-full border border-line bg-white py-3.5 font-semibold"
+        >
           Fă o altă programare
         </button>
-      </main>
+      </Shell>
     );
 
-  const max = new Date();
-  max.setDate(max.getDate() + 60);
+  const groups = [
+    { label: "Dimineața", items: slots.filter((s) => new Date(s.t).getHours() < 12) },
+    { label: "După-amiaza", items: slots.filter((s) => new Date(s.t).getHours() >= 12 && new Date(s.t).getHours() < 17) },
+    { label: "Seara", items: slots.filter((s) => new Date(s.t).getHours() >= 17) },
+  ].filter((g) => g.items.length);
+
+  const [py, pm, pd] = date.split("-").map(Number);
+  const dateLabel = new Date(py, pm - 1, pd).toLocaleDateString("ro-RO", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
 
   return (
-    <main className="mx-auto mt-10 max-w-md p-4 pb-20">
-      <h1 className="text-2xl font-bold">{salon.name}</h1>
-      <p className="text-sm opacity-70">
-        {salon.city}
-        {salon.address ? `, ${salon.address}` : ""}
-        {salon.phone ? ` · ${salon.phone}` : ""}
-      </p>
+    <Shell>
+      <header className={card}>
+        <h1 className="font-heading text-3xl font-semibold leading-tight">{salon.name}</h1>
+        <p className="mt-1 text-muted">
+          {salon.address ? `${salon.address}, ` : ""}
+          {salon.city}
+        </p>
+        {salon.phone && (
+          <a
+            href={`tel:${salon.phone.replace(/\s/g, "")}`}
+            className="mt-4 inline-block rounded-full bg-brand-soft px-5 py-2.5 text-sm font-semibold text-brand"
+          >
+            Sună la {salon.phone}
+          </a>
+        )}
+      </header>
 
       {offered.length === 0 ? (
-        <p className="mt-8 opacity-70">Salonul nu a configurat încă serviciile pentru rezervări online.</p>
+        <p className="mt-8 text-muted">Salonul nu a configurat încă serviciile pentru rezervări online.</p>
       ) : (
-        <div className="mt-6 space-y-4">
-          <label className="block text-sm">
-            Serviciu
-            <select
-              className={input + " mt-1"}
-              value={serviceId}
-              onChange={(e) => {
-                setServiceId(e.target.value);
-                setStaffChoice("any");
-              }}
-            >
-              <option value="">Alege serviciul</option>
-              {offered.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} · {s.duration_min} min · {Number(s.price_lei)} lei
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className="mt-4 space-y-4">
+          <section className={card}>
+            <h2 className="font-heading text-xl font-semibold">Alege serviciul</h2>
+            <div className="mt-3 space-y-2" role="radiogroup">
+              {offered.map((s) => {
+                const on = serviceId === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => {
+                      setServiceId(s.id);
+                      setStaffChoice("any");
+                    }}
+                    className={
+                      "flex w-full items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors " +
+                      (on ? "border-brand bg-brand-soft" : "border-line hover:border-brand/50")
+                    }
+                  >
+                    <span
+                      className={
+                        "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 " +
+                        (on ? "border-brand" : "border-line")
+                      }
+                    >
+                      {on && <span className="h-2.5 w-2.5 rounded-full bg-brand" />}
+                    </span>
+                    <span className="flex-1">
+                      <span className="block font-semibold">{s.name}</span>
+                      <span className="block text-sm text-muted">{s.duration_min} min</span>
+                    </span>
+                    <span className="font-semibold">{Number(s.price_lei)} lei</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
 
           {serviceId && (
             <>
-              <label className="block text-sm">
-                Specialist
-                <select className={input + " mt-1"} value={staffChoice} onChange={(e) => setStaffChoice(e.target.value)}>
-                  <option value="any">Oricine este liber</option>
-                  {eligibleStaff.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block text-sm">
-                Ziua
-                <input
-                  type="date"
-                  className={input + " mt-1"}
-                  value={date}
-                  min={toDateInput(new Date())}
-                  max={toDateInput(max)}
-                  onChange={(e) => setDate(e.target.value)}
-                />
-              </label>
-
-              <div>
-                <p className="mb-1 text-sm">Ora</p>
-                {loadingSlots ? (
-                  <p className="text-sm opacity-70">Se caută orele libere...</p>
-                ) : slots.length === 0 ? (
-                  <p className="text-sm opacity-70">Nu sunt ore libere în ziua aceasta. Încearcă altă zi.</p>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {slots.map((s) => (
-                      <button
-                        key={s.t}
-                        onClick={() => setPicked(s)}
-                        className={
-                          "rounded border px-3 py-2 text-sm " +
-                          (picked?.t === s.t ? "border-black bg-black text-white" : "border-gray-400")
-                        }
-                      >
-                        {hhmm(s.t)}
-                      </button>
-                    ))}
+              {eligibleStaff.length > 1 && (
+                <section className={card}>
+                  <h2 className="font-heading text-xl font-semibold">Specialist</h2>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {[{ id: "any", name: "Oricine este liber" }, ...eligibleStaff].map((p) => {
+                      const on = staffChoice === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          onClick={() => setStaffChoice(p.id)}
+                          aria-pressed={on}
+                          className={
+                            "flex items-center gap-2 rounded-full border py-1.5 pl-1.5 pr-4 text-sm font-semibold transition-colors " +
+                            (on ? "border-brand bg-brand text-white" : "border-line hover:border-brand/50")
+                          }
+                        >
+                          <span
+                            className={
+                              "flex h-7 w-7 items-center justify-center rounded-full text-xs " +
+                              (on ? "bg-white/20 text-white" : "bg-brand-soft text-brand")
+                            }
+                          >
+                            {p.id === "any" ? "★" : initials(p.name)}
+                          </span>
+                          {p.name}
+                        </button>
+                      );
+                    })}
                   </div>
-                )}
-              </div>
+                </section>
+              )}
+
+              <section className={card}>
+                <h2 className="font-heading text-xl font-semibold">Data și ora</h2>
+                <p className="mt-1 text-sm capitalize text-muted">{dateLabel}</p>
+                <div className="no-scrollbar -mx-5 mt-3 flex gap-1 overflow-x-auto px-5 pb-1">
+                  {days.map((d) => {
+                    const on = date === d.key;
+                    return (
+                      <button
+                        key={d.key}
+                        onClick={() => setDate(d.key)}
+                        aria-pressed={on}
+                        className="flex w-12 shrink-0 flex-col items-center gap-1 py-1"
+                      >
+                        <span className="text-xs capitalize text-muted">{d.wd}</span>
+                        <span
+                          className={
+                            "flex h-10 w-10 items-center justify-center rounded-full text-base font-semibold transition-colors " +
+                            (on ? "bg-brand text-white" : "hover:bg-brand-soft")
+                          }
+                        >
+                          {d.num}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-5 space-y-5 border-t border-line pt-5">
+                  {loadingSlots ? (
+                    <p className="text-sm text-muted">Se caută orele libere...</p>
+                  ) : groups.length === 0 ? (
+                    <p className="text-sm text-muted">Nu mai sunt ore libere în ziua aceasta. Alege altă zi.</p>
+                  ) : (
+                    groups.map((g) => (
+                      <div key={g.label}>
+                        <p className="mb-2 text-sm font-semibold text-muted">{g.label}</p>
+                        <div className="grid grid-cols-4 gap-2">
+                          {g.items.map((s) => {
+                            const on = picked?.t === s.t;
+                            return (
+                              <button
+                                key={s.t}
+                                onClick={() => pick(s)}
+                                aria-pressed={on}
+                                className={
+                                  "rounded-full border py-2.5 text-sm font-semibold transition-colors " +
+                                  (on ? "border-brand bg-brand text-white" : "border-line hover:border-brand")
+                                }
+                              >
+                                {hhmm(s.t)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </section>
 
               {picked && (
-                <div className="space-y-3 border-t border-gray-300 pt-4">
-                  <input className={input} placeholder="Numele tău" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
-                  <input
-                    className={input}
-                    type="tel"
-                    placeholder="Telefon (07xx xxx xxx)"
-                    autoComplete="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                  />
-                  <button onClick={book} disabled={busy} className="w-full rounded bg-black px-4 py-2 text-white disabled:opacity-50">
-                    Confirmă programarea
-                  </button>
-                </div>
+                <section ref={formRef} className={card}>
+                  <h2 className="font-heading text-xl font-semibold">Datele tale</h2>
+                  <div className="mt-3 space-y-3">
+                    <input
+                      className={field}
+                      placeholder="Numele tău"
+                      autoComplete="name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                    />
+                    <input
+                      className={field}
+                      type="tel"
+                      placeholder="Telefon (07xx xxx xxx)"
+                      autoComplete="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                    />
+                    <button
+                      onClick={book}
+                      disabled={busy}
+                      className="w-full rounded-full bg-brand py-4 text-base font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                    >
+                      {busy ? "Se confirmă..." : `Confirmă programarea la ${hhmm(picked.t)}`}
+                    </button>
+                  </div>
+                </section>
               )}
             </>
           )}
-          {msg && <p className="font-semibold text-red-600">{msg}</p>}
+          {msg && <p className="px-1 font-semibold text-danger">{msg}</p>}
         </div>
       )}
-    </main>
+    </Shell>
   );
 }
