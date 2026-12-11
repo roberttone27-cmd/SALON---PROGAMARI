@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import WorkingHours from "./WorkingHours";
+import TimeOff from "./TimeOff";
 
 type Salon = {
   id: string;
@@ -378,6 +379,7 @@ export default function Dashboard() {
                     )}
                   </div>
                   {salon && <WorkingHours staffId={p.id} salonId={salon.id} staffName={p.name} />}
+                  {salon && <TimeOff salonId={salon.id} staffIds={[p.id]} title="Concedii și zile libere" />}
                   {services.length === 0 ? (
                     <p className="text-sm text-muted">Adaugă mai întâi servicii.</p>
                   ) : (
@@ -409,6 +411,20 @@ export default function Dashboard() {
               </button>
             </div>
           </section>
+
+          {staff.length > 0 && (
+            <section className={card}>
+              <h2 className="mb-1 font-heading text-xl font-semibold">Zile libere pentru tot salonul</h2>
+              <p className="mb-2 text-sm text-muted">De exemplu sărbători sau zile în care salonul e închis. Se aplică tuturor specialiștilor.</p>
+              {salon && (
+                <TimeOff
+                  salonId={salon.id}
+                  staffIds={staff.map((p) => p.id)}
+                  title="Adaugă sau vezi zilele libere"
+                />
+              )}
+            </section>
+          )}
 
         </>
       )}

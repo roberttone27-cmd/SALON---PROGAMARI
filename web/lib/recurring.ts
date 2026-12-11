@@ -41,6 +41,15 @@ export async function fillSeries(
   const afterT = after ? parseYmd(after).getTime() : -Infinity;
   const untilT = new Date(until.getFullYear(), until.getMonth(), until.getDate()).getTime();
 
+  const offRes = await supabase
+    .from("time_off")
+    .select("starts_at,ends_at")
+    .eq("staff_id", s.staff_id)
+    .gte("ends_at", new Date().toISOString());
+  const offs = ((offRes.data as { starts_at: string; ends_at: string }[]) ?? []).map(
+    (o) => [new Date(o.starts_at).getTime(), new Date(o.ends_at).getTime()] as const
+  );
+
   let created = 0;
   const skipped: string[] = [];
   for (let k = 0; k < 400; k++) {
@@ -50,6 +59,10 @@ export async function fillSeries(
     if (dayT <= afterT || dayT < todayStart) continue;
     const st = new Date(fy, fm - 1, fd + k * s.interval_days, hh, mm);
     const en = new Date(st.getTime() + durationMin * 60000);
+    if (offs.some(([a, b]) => st.getTime() < b && a < en.getTime())) {
+      skipped.push(st.toLocaleDateString("ro-RO", { day: "numeric", month: "short" }));
+      continue;
+    }
     const r = await supabase.from("appointments").insert({
       salon_id: s.salon_id,
       staff_id: s.staff_id,

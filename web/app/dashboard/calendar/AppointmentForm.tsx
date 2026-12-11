@@ -90,6 +90,17 @@ export default function AppointmentForm(props: {
     const end = new Date(start.getTime() + svc.duration_min * 60000);
 
     setBusy(true);
+    const offHit = await supabase
+      .from("time_off")
+      .select("id")
+      .eq("staff_id", staffId)
+      .lt("starts_at", end.toISOString())
+      .gt("ends_at", start.toISOString())
+      .limit(1);
+    if (offHit.data && offHit.data.length && !confirm("Specialistul este în concediu sau liber la ora aceasta. Adaugi totuși programarea?")) {
+      setBusy(false);
+      return;
+    }
     let error;
     if (edit) {
       ({ error } = await supabase

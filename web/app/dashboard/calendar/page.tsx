@@ -17,6 +17,7 @@ type Appt = {
   services: { name: string; price_lei: number } | null;
   clients: { name: string; phone: string | null } | null;
 };
+type Off = { id: string; staff_id: string; starts_at: string; ends_at: string; reason: string | null };
 type Hours = { staff_id: string; weekday: number; start_time: string; end_time: string };
 
 const HOUR_PX = 64;
@@ -83,6 +84,7 @@ export default function CalendarPage() {
   const [open, setOpen] = useState<Appt | null>(null);
   const [services, setServices] = useState<FService[]>([]);
   const [links, setLinks] = useState<FLink[]>([]);
+  const [offs, setOffs] = useState<Off[]>([]);
   const [seriesId, setSeriesId] = useState<string | null>(null);
   const [form, setForm] = useState<{ edit: EditTarget | null; staffId?: string; date: string; time: string } | null>(null);
   const [showCancelled, setShowCancelled] = useState(false);
@@ -100,6 +102,13 @@ export default function CalendarPage() {
       .order("starts_at");
     if (error) return setMsg(error.message);
     setAppts(autoDone((data as unknown as Appt[]) ?? []));
+    const off = await supabase
+      .from("time_off")
+      .select("id,staff_id,starts_at,ends_at,reason")
+      .eq("salon_id", sid)
+      .lt("starts_at", to.toISOString())
+      .gt("ends_at", from.toISOString());
+    setOffs((off.data as Off[]) ?? []);
   }, []);
 
   useEffect(() => {
@@ -338,6 +347,32 @@ export default function CalendarPage() {
                           style={{ top: ((c0 - startH * 60) / 60) * HOUR_PX, height: ((c1 - c0) / 60) * HOUR_PX }}
                         />
                       ))}
+                      {offs
+                        .filter((o) => o.staff_id === p.id)
+                        .map((o) => {
+                          const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+                          const dayEnd = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+                          const s0 = new Date(Math.max(new Date(o.starts_at).getTime(), dayStart.getTime()));
+                          const e0 = new Date(Math.min(new Date(o.ends_at).getTime(), dayEnd.getTime()));
+                          const sMin = minsOf(s0);
+                          const eMin = e0.getTime() >= dayEnd.getTime() ? 24 * 60 : minsOf(e0);
+                          const top = Math.max(0, ((sMin - startH * 60) / 60) * HOUR_PX);
+                          const bottom = Math.min(totalPx, ((eMin - startH * 60) / 60) * HOUR_PX);
+                          if (bottom <= top) return null;
+                          return (
+                            <div
+                              key={o.id}
+                              className="pointer-events-none absolute inset-x-0 border-y border-muted/30 px-2 py-1 text-xs font-semibold text-muted"
+                              style={{
+                                top,
+                                height: bottom - top,
+                                background: "repeating-linear-gradient(45deg, rgba(102,115,120,.16) 0 6px, transparent 6px 12px)",
+                              }}
+                            >
+                              Concediu{o.reason ? ` · ${o.reason}` : ""}
+                            </div>
+                          );
+                        })}
                       {/* programările */}
                       {mine.map((a) => {
                         const s = new Date(a.starts_at);
