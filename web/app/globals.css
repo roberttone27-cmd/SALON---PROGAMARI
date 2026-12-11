@@ -8,8 +8,8 @@
   --color-brand: #0f5c5c;
   --color-brand-soft: #e2efee;
   --color-danger: #c23b2e;
-  --font-heading: var(--font-literata);
-  --font-sans: var(--font-figtree);
+  --font-heading: "Literata Variable", Georgia, serif;
+  --font-sans: "Figtree Variable", system-ui, sans-serif;
 }
 
 html,
@@ -19,7 +19,7 @@ body {
 }
 
 body {
-  font-family: var(--font-figtree), system-ui, sans-serif;
+  font-family: "Figtree Variable", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 

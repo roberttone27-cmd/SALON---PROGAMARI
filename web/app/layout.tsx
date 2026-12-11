@@ -1,17 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import { Figtree, Literata } from "next/font/google";
+import "@fontsource-variable/figtree";
+import "@fontsource-variable/literata";
 import "./globals.css";
-
-const figtree = Figtree({
-  subsets: ["latin", "latin-ext"],
-  variable: "--font-figtree",
-});
-
-const literata = Literata({
-  subsets: ["latin", "latin-ext"],
-  weight: ["500", "600", "700"],
-  variable: "--font-literata",
-});
 
 export const metadata: Metadata = {
   title: "Programări online",
@@ -24,7 +14,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ro" className={`${figtree.variable} ${literata.variable}`}>
+    <html lang="ro">
       <body>{children}</body>
     </html>
   );
