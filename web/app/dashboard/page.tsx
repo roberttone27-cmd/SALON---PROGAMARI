@@ -251,7 +251,7 @@ export default function Dashboard() {
         </div>
       ) : (
         <>
-          <section className={card + " bg-brand-soft"}>
+          <section className={card.replace("bg-white", "bg-brand-soft")}>
             <h2 className="font-heading text-xl font-semibold">Pagina ta de rezervare</h2>
             <p className="mt-1 text-sm text-muted">
               Trimite linkul clienților pe WhatsApp sau pune-l în bio pe Instagram.

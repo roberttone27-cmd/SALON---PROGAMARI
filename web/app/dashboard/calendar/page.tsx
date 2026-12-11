@@ -1,0 +1,351 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
+
+type Staff = { id: string; name: string };
+type Status = "confirmed" | "cancelled" | "completed" | "no_show";
+type Appt = {
+  id: string;
+  staff_id: string;
+  starts_at: string;
+  ends_at: string;
+  status: Status;
+  services: { name: string; price_lei: number } | null;
+  clients: { name: string; phone: string } | null;
+};
+type Hours = { staff_id: string; weekday: number; start_time: string; end_time: string };
+
+const HOUR_PX = 64;
+const statusLabel: Record<Status, string> = {
+  confirmed: "Confirmată",
+  cancelled: "Anulată",
+  completed: "Efectuată",
+  no_show: "Nu s-a prezentat",
+};
+const block: Record<Status, string> = {
+  confirmed: "bg-brand-soft border-brand",
+  completed: "bg-emerald-100 border-emerald-600",
+  no_show: "bg-amber-100 border-amber-600",
+  cancelled: "bg-line border-muted",
+};
+
+const key = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
+const minsOf = (d: Date) => d.getHours() * 60 + d.getMinutes();
+const toMin = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  return h * 60 + m;
+};
+const initials = (n: string) =>
+  n
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
+const waLink = (phone: string) => {
+  const d = phone.replace(/\D/g, "");
+  return `https://wa.me/${d.startsWith("0") ? "40" + d.slice(1) : d}`;
+};
+
+export default function CalendarPage() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [salonId, setSalonId] = useState("");
+  const [staff, setStaff] = useState<Staff[]>([]);
+  const [hours, setHours] = useState<Hours[]>([]);
+  const [appts, setAppts] = useState<Appt[]>([]);
+  const [day, setDay] = useState(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  });
+  const [open, setOpen] = useState<Appt | null>(null);
+  const [showCancelled, setShowCancelled] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  const loadDay = useCallback(async (sid: string, d: Date) => {
+    const from = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const to = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    const { data, error } = await supabase
+      .from("appointments")
+      .select("id,staff_id,starts_at,ends_at,status,services(name,price_lei),clients(name,phone)")
+      .eq("salon_id", sid)
+      .gte("starts_at", from.toISOString())
+      .lt("starts_at", to.toISOString())
+      .order("starts_at");
+    if (error) return setMsg(error.message);
+    setAppts((data as unknown as Appt[]) ?? []);
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase.auth.getUser();
+      if (!data.user) return router.replace("/login");
+      const { data: s } = await supabase.from("salons").select("id").eq("owner_id", data.user.id).limit(1);
+      if (!s || !s.length) return router.replace("/dashboard");
+      setSalonId(s[0].id);
+      const [st, wh] = await Promise.all([
+        supabase.from("staff").select("id,name").eq("salon_id", s[0].id).order("name"),
+        supabase.from("working_hours").select("staff_id,weekday,start_time,end_time").eq("salon_id", s[0].id),
+      ]);
+      setStaff((st.data as Staff[]) ?? []);
+      setHours((wh.data as Hours[]) ?? []);
+      setLoading(false);
+    })();
+  }, [router]);
+
+  useEffect(() => {
+    if (salonId) loadDay(salonId, day);
+  }, [salonId, day, loadDay]);
+
+  async function setStatus(a: Appt, status: Status) {
+    if (status === "cancelled" && !confirm("Anulezi programarea? Ora devine din nou liberă.")) return;
+    setMsg("");
+    const { error } = await supabase.from("appointments").update({ status }).eq("id", a.id);
+    if (error) return setMsg(error.message);
+    setOpen(null);
+    await loadDay(salonId, day);
+  }
+
+  const shown = useMemo(() => appts.filter((a) => showCancelled || a.status !== "cancelled"), [appts, showCancelled]);
+  const wd = day.getDay() === 0 ? 7 : day.getDay();
+
+  // intervalul de ore afișat
+  const { startH, endH } = useMemo(() => {
+    let lo = 8 * 60;
+    let hi = 20 * 60;
+    for (const h of hours.filter((x) => x.weekday === wd)) {
+      lo = Math.min(lo, toMin(h.start_time));
+      hi = Math.max(hi, toMin(h.end_time));
+    }
+    for (const a of shown) {
+      lo = Math.min(lo, minsOf(new Date(a.starts_at)));
+      hi = Math.max(hi, minsOf(new Date(a.ends_at)));
+    }
+    return { startH: Math.floor(lo / 60), endH: Math.min(24, Math.ceil(hi / 60)) };
+  }, [hours, shown, wd]);
+
+  // săptămâna curentă (luni–duminică) pentru bandă
+  const week = useMemo(() => {
+    const mondayOffset = (day.getDay() + 6) % 7;
+    return Array.from({ length: 7 }, (_, i) => new Date(day.getFullYear(), day.getMonth(), day.getDate() - mondayOffset + i));
+  }, [day]);
+
+  const today = key(new Date());
+  const hourMarks = Array.from({ length: endH - startH }, (_, i) => startH + i);
+  const totalPx = (endH - startH) * HOUR_PX;
+  const now = new Date();
+  const nowTop = ((minsOf(now) - startH * 60) / 60) * HOUR_PX;
+
+  if (loading) return <main className="mx-auto max-w-md px-4 pt-10 text-muted">Se încarcă...</main>;
+
+  const title = day.toLocaleDateString("ro-RO", { weekday: "long", day: "numeric", month: "long" });
+
+  return (
+    <main className="mx-auto max-w-2xl px-4 pb-28 pt-6">
+      <div className="flex items-center justify-between">
+        <h1 className="font-heading text-2xl font-semibold capitalize">{title}</h1>
+        {key(day) !== today && (
+          <button
+            onClick={() => setDay(new Date(now.getFullYear(), now.getMonth(), now.getDate()))}
+            className="rounded-full bg-brand-soft px-4 py-1.5 text-sm font-semibold text-brand"
+          >
+            Azi
+          </button>
+        )}
+      </div>
+
+      <div className="mt-3 flex items-center gap-1">
+        <button
+          aria-label="Săptămâna trecută"
+          onClick={() => setDay(new Date(day.getFullYear(), day.getMonth(), day.getDate() - 7))}
+          className="h-9 w-7 text-xl text-muted"
+        >
+          ‹
+        </button>
+        <div className="grid flex-1 grid-cols-7">
+          {week.map((d) => {
+            const on = key(d) === key(day);
+            return (
+              <button key={key(d)} onClick={() => setDay(d)} className="flex flex-col items-center gap-1 py-1">
+                <span className="text-xs capitalize text-muted">
+                  {d.toLocaleDateString("ro-RO", { weekday: "short" }).replace(".", "").slice(0, 2)}
+                </span>
+                <span
+                  className={
+                    "flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold " +
+                    (on ? "bg-brand text-white" : key(d) === today ? "border border-brand text-brand" : "")
+                  }
+                >
+                  {d.getDate()}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <button
+          aria-label="Săptămâna viitoare"
+          onClick={() => setDay(new Date(day.getFullYear(), day.getMonth(), day.getDate() + 7))}
+          className="h-9 w-7 text-xl text-muted"
+        >
+          ›
+        </button>
+      </div>
+
+      {msg && <p className="mt-3 font-semibold text-danger">{msg}</p>}
+
+      {staff.length === 0 ? (
+        <p className="mt-8 text-muted">Adaugă un specialist la Setări ca să apară calendarul.</p>
+      ) : (
+        <>
+          <div className="mt-4 max-h-[calc(100vh-270px)] overflow-auto rounded-2xl bg-white shadow-[0_1px_2px_rgba(20,35,42,0.06)]">
+            <div style={{ minWidth: 44 + staff.length * 150 }}>
+              {/* capul cu specialiștii */}
+              <div
+                className="sticky top-0 z-10 grid border-b border-line bg-white"
+                style={{ gridTemplateColumns: `44px repeat(${staff.length}, minmax(150px, 1fr))` }}
+              >
+                <div />
+                {staff.map((p) => (
+                  <div key={p.id} className="flex items-center gap-2 border-l border-line px-2 py-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand">
+                      {initials(p.name)}
+                    </span>
+                    <span className="truncate text-sm font-semibold">{p.name}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* grila */}
+              <div className="grid" style={{ gridTemplateColumns: `44px repeat(${staff.length}, minmax(150px, 1fr))` }}>
+                <div className="relative" style={{ height: totalPx }}>
+                  {hourMarks.map((h, i) => (
+                    <span key={h} className="absolute right-1.5 -translate-y-1/2 text-xs text-muted" style={{ top: i * HOUR_PX, display: i === 0 ? "none" : "block" }}>
+                      {h}:00
+                    </span>
+                  ))}
+                </div>
+
+                {staff.map((p) => {
+                  const mine = shown.filter((a) => a.staff_id === p.id);
+                  const wh = hours.filter((h) => h.staff_id === p.id && h.weekday === wd);
+                  return (
+                    <div key={p.id} className="relative border-l border-line" style={{ height: totalPx }}>
+                      {/* liniile orelor */}
+                      {hourMarks.map((h, i) => (
+                        <div key={h} className="absolute inset-x-0 border-t border-line" style={{ top: i * HOUR_PX }} />
+                      ))}
+                      {/* în afara programului */}
+                      {wh.length === 0 ? (
+                        <div className="absolute inset-0 bg-canvas/80" />
+                      ) : (
+                        <>
+                          <div
+                            className="absolute inset-x-0 top-0 bg-canvas/80"
+                            style={{ height: Math.max(0, ((Math.min(...wh.map((h) => toMin(h.start_time))) - startH * 60) / 60) * HOUR_PX) }}
+                          />
+                          <div
+                            className="absolute inset-x-0 bottom-0 bg-canvas/80"
+                            style={{ height: Math.max(0, ((endH * 60 - Math.max(...wh.map((h) => toMin(h.end_time)))) / 60) * HOUR_PX) }}
+                          />
+                        </>
+                      )}
+                      {/* programările */}
+                      {mine.map((a) => {
+                        const s = new Date(a.starts_at);
+                        const e = new Date(a.ends_at);
+                        const top = ((minsOf(s) - startH * 60) / 60) * HOUR_PX;
+                        const h = Math.max(28, ((minsOf(e) - minsOf(s)) / 60) * HOUR_PX - 2);
+                        return (
+                          <button
+                            key={a.id}
+                            onClick={() => setOpen(a)}
+                            className={"absolute inset-x-1 overflow-hidden rounded-lg border-l-4 px-2 py-1 text-left " + block[a.status]}
+                            style={{ top: top + 1, height: h }}
+                          >
+                            <span className="block truncate text-xs text-muted">
+                              {hhmm(a.starts_at)} – {hhmm(a.ends_at)}
+                            </span>
+                            <span className="block truncate text-sm font-semibold">{a.clients?.name}</span>
+                            {h > 58 && <span className="block truncate text-xs">{a.services?.name}</span>}
+                          </button>
+                        );
+                      })}
+                      {key(day) === today && nowTop > 0 && nowTop < totalPx && (
+                        <div className="absolute inset-x-0 z-[5] border-t-2 border-danger" style={{ top: nowTop }} />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <label className="mt-3 flex items-center gap-2 text-sm text-muted">
+            <input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)} className="accent-[#0f5c5c]" />
+            Arată și programările anulate
+          </label>
+          {shown.length === 0 && <p className="mt-3 text-sm text-muted">Nicio programare în ziua aceasta.</p>}
+        </>
+      )}
+
+      {/* detalii programare */}
+      {open && (
+        <div className="fixed inset-0 z-30 flex items-end bg-black/40" onClick={() => setOpen(null)}>
+          <div className="mx-auto w-full max-w-md rounded-t-3xl bg-white p-5 pb-8" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-heading text-3xl font-semibold leading-none">
+                  {hhmm(open.starts_at)}
+                  <span className="ml-1 text-lg font-normal text-muted">– {hhmm(open.ends_at)}</span>
+                </p>
+                <p className="mt-2 font-semibold">{open.services?.name ?? "Serviciu șters"}</p>
+                <p className="text-sm text-muted">
+                  {staff.find((p) => p.id === open.staff_id)?.name} · {Number(open.services?.price_lei ?? 0)} lei
+                </p>
+              </div>
+              <span className="rounded-full bg-canvas px-3 py-1 text-xs font-semibold">{statusLabel[open.status]}</span>
+            </div>
+
+            <div className="mt-4 rounded-xl bg-canvas p-4">
+              <p className="font-semibold">{open.clients?.name}</p>
+              <p className="text-sm text-muted">{open.clients?.phone}</p>
+              <div className="mt-3 flex gap-2">
+                <a href={`tel:${open.clients?.phone}`} className="rounded-full bg-brand px-5 py-2 text-sm font-semibold text-white">
+                  Apel
+                </a>
+                <a
+                  href={waLink(open.clients?.phone ?? "")}
+                  target="_blank"
+                  className="rounded-full bg-emerald-100 px-5 py-2 text-sm font-semibold text-emerald-800"
+                >
+                  WhatsApp
+                </a>
+              </div>
+            </div>
+
+            {open.status === "confirmed" && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button onClick={() => setStatus(open, "completed")} className="rounded-full border border-line px-4 py-2 text-sm font-semibold">
+                  Efectuată
+                </button>
+                <button onClick={() => setStatus(open, "no_show")} className="rounded-full border border-line px-4 py-2 text-sm font-semibold">
+                  Nu s-a prezentat
+                </button>
+                <button onClick={() => setStatus(open, "cancelled")} className="rounded-full border border-line px-4 py-2 text-sm font-semibold text-danger">
+                  Anulează
+                </button>
+              </div>
+            )}
+            <button onClick={() => setOpen(null)} className="mt-4 w-full rounded-full bg-canvas py-3 font-semibold">
+              Închide
+            </button>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}
