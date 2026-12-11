@@ -12,7 +12,7 @@ type Appt = {
   source: string;
   staff: { name: string } | null;
   services: { name: string; price_lei: number } | null;
-  clients: { name: string; phone: string } | null;
+  clients: { name: string; phone: string | null } | null;
 };
 
 const statusLabel: Record<Appt["status"], string> = {
@@ -167,12 +167,16 @@ export default function ProgramariPage() {
                   </div>
                   <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
                     <p className="text-sm font-semibold">{a.clients?.name}</p>
-                    <a
-                      href={`tel:${a.clients?.phone}`}
-                      className="rounded-full bg-brand-soft px-4 py-1.5 text-sm font-semibold text-brand"
-                    >
-                      {a.clients?.phone}
-                    </a>
+                    {a.clients?.phone ? (
+                      <a
+                        href={`tel:${a.clients.phone}`}
+                        className="rounded-full bg-brand-soft px-4 py-1.5 text-sm font-semibold text-brand"
+                      >
+                        {a.clients.phone}
+                      </a>
+                    ) : (
+                      <span className="text-sm text-muted">fără telefon</span>
+                    )}
                   </div>
                   {a.status === "confirmed" && (
                     <div className="mt-3 flex flex-wrap gap-2">

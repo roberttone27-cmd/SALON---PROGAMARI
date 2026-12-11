@@ -3,17 +3,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import AppointmentForm, { dateKey, timeKey, type FLink, type FService, type EditTarget } from "./AppointmentForm";
 
 type Staff = { id: string; name: string };
 type Status = "confirmed" | "cancelled" | "completed" | "no_show";
 type Appt = {
   id: string;
   staff_id: string;
+  service_id: string;
   starts_at: string;
   ends_at: string;
   status: Status;
   services: { name: string; price_lei: number } | null;
-  clients: { name: string; phone: string } | null;
+  clients: { name: string; phone: string | null } | null;
 };
 type Hours = { staff_id: string; weekday: number; start_time: string; end_time: string };
 
@@ -75,6 +77,9 @@ export default function CalendarPage() {
     return new Date(d.getFullYear(), d.getMonth(), d.getDate());
   });
   const [open, setOpen] = useState<Appt | null>(null);
+  const [services, setServices] = useState<FService[]>([]);
+  const [links, setLinks] = useState<FLink[]>([]);
+  const [form, setForm] = useState<{ edit: EditTarget | null; staffId?: string; date: string; time: string } | null>(null);
   const [showCancelled, setShowCancelled] = useState(false);
   const [msg, setMsg] = useState("");
 
@@ -83,7 +88,7 @@ export default function CalendarPage() {
     const to = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
     const { data, error } = await supabase
       .from("appointments")
-      .select("id,staff_id,starts_at,ends_at,status,services(name,price_lei),clients(name,phone)")
+      .select("id,staff_id,service_id,starts_at,ends_at,status,services(name,price_lei),clients(name,phone)")
       .eq("salon_id", sid)
       .gte("starts_at", from.toISOString())
       .lt("starts_at", to.toISOString())
@@ -99,10 +104,14 @@ export default function CalendarPage() {
       const { data: s } = await supabase.from("salons").select("id").eq("owner_id", data.user.id).limit(1);
       if (!s || !s.length) return router.replace("/dashboard");
       setSalonId(s[0].id);
-      const [st, wh] = await Promise.all([
+      const [st, wh, sv, ln] = await Promise.all([
         supabase.from("staff").select("id,name").eq("salon_id", s[0].id).order("name"),
         supabase.from("working_hours").select("staff_id,weekday,start_time,end_time").eq("salon_id", s[0].id),
+        supabase.from("services").select("id,name,duration_min,price_lei").eq("salon_id", s[0].id).order("name"),
+        supabase.from("staff_services").select("staff_id,service_id").eq("salon_id", s[0].id),
       ]);
+      setServices((sv.data as FService[]) ?? []);
+      setLinks((ln.data as FLink[]) ?? []);
       setStaff((st.data as Staff[]) ?? []);
       setHours((wh.data as Hours[]) ?? []);
       setLoading(false);
@@ -112,6 +121,33 @@ export default function CalendarPage() {
   useEffect(() => {
     if (salonId) loadDay(salonId, day);
   }, [salonId, day, loadDay]);
+
+  function openNew(staffId?: string, time?: string) {
+    const now = new Date();
+    const rounded = Math.ceil(minsOf(now) / 15) * 15;
+    setForm({
+      edit: null,
+      staffId,
+      date: dateKey(day),
+      time: time ?? (key(day) === key(now) ? `${String(Math.min(23, Math.floor(rounded / 60))).padStart(2, "0")}:${String(rounded % 60).padStart(2, "0")}` : "10:00"),
+    });
+  }
+
+  function openEdit(a: Appt) {
+    setOpen(null);
+    setForm({
+      edit: {
+        id: a.id,
+        staff_id: a.staff_id,
+        service_id: a.service_id,
+        starts_at: a.starts_at,
+        client_name: a.clients?.name ?? "",
+        client_phone: a.clients?.phone ?? null,
+      },
+      date: dateKey(new Date(a.starts_at)),
+      time: timeKey(new Date(a.starts_at)),
+    });
+  }
 
   async function setStatus(a: Appt, status: Status) {
     if (status === "cancelled" && !confirm("Anulezi programarea? Ora devine din nou liberă.")) return;
@@ -245,7 +281,16 @@ export default function CalendarPage() {
                   const mine = shown.filter((a) => a.staff_id === p.id);
                   const wh = hours.filter((h) => h.staff_id === p.id && h.weekday === wd);
                   return (
-                    <div key={p.id} className="relative border-l border-line" style={{ height: totalPx }}>
+                    <div
+                      key={p.id}
+                      className="relative border-l border-line"
+                      style={{ height: totalPx }}
+                      onClick={(e) => {
+                        const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+                        const mins = startH * 60 + Math.floor(((y / HOUR_PX) * 60) / 15) * 15;
+                        openNew(p.id, `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`);
+                      }}
+                    >
                       {/* liniile orelor */}
                       {hourMarks.map((h, i) => (
                         <div key={h} className="absolute inset-x-0 border-t border-line" style={{ top: i * HOUR_PX }} />
@@ -267,7 +312,10 @@ export default function CalendarPage() {
                         return (
                           <button
                             key={a.id}
-                            onClick={() => setOpen(a)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpen(a);
+                            }}
                             className={"absolute inset-x-1 overflow-hidden rounded-lg border-l-4 px-2 py-1 text-left " + block[a.status]}
                             style={{ top: top + 1, height: h }}
                           >
@@ -317,23 +365,28 @@ export default function CalendarPage() {
 
             <div className="mt-4 rounded-xl bg-canvas p-4">
               <p className="font-semibold">{open.clients?.name}</p>
-              <p className="text-sm text-muted">{open.clients?.phone}</p>
-              <div className="mt-3 flex gap-2">
-                <a href={`tel:${open.clients?.phone}`} className="rounded-full bg-brand px-5 py-2 text-sm font-semibold text-white">
-                  Apel
-                </a>
-                <a
-                  href={waLink(open.clients?.phone ?? "")}
-                  target="_blank"
-                  className="rounded-full bg-emerald-100 px-5 py-2 text-sm font-semibold text-emerald-800"
-                >
-                  WhatsApp
-                </a>
-              </div>
+              <p className="text-sm text-muted">{open.clients?.phone ?? "Fără telefon"}</p>
+              {open.clients?.phone && (
+                <div className="mt-3 flex gap-2">
+                  <a href={`tel:${open.clients.phone}`} className="rounded-full bg-brand px-5 py-2 text-sm font-semibold text-white">
+                    Apel
+                  </a>
+                  <a
+                    href={waLink(open.clients.phone)}
+                    target="_blank"
+                    className="rounded-full bg-emerald-100 px-5 py-2 text-sm font-semibold text-emerald-800"
+                  >
+                    WhatsApp
+                  </a>
+                </div>
+              )}
             </div>
 
             {open.status === "confirmed" && (
               <div className="mt-4 flex flex-wrap gap-2">
+                <button onClick={() => openEdit(open)} className="rounded-full bg-brand-soft px-4 py-2 text-sm font-semibold text-brand">
+                  Mută / modifică
+                </button>
                 <button onClick={() => setStatus(open, "completed")} className="rounded-full border border-line px-4 py-2 text-sm font-semibold">
                   Efectuată
                 </button>
@@ -350,6 +403,35 @@ export default function CalendarPage() {
             </button>
           </div>
         </div>
+      )}
+
+      {!form && !open && staff.length > 0 && (
+        <button
+          onClick={() => openNew()}
+          aria-label="Programare nouă"
+          className="fixed bottom-20 right-4 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-brand text-3xl text-white shadow-lg"
+        >
+          +
+        </button>
+      )}
+
+      {form && (
+        <AppointmentForm
+          salonId={salonId}
+          staff={staff}
+          services={services}
+          links={links}
+          edit={form.edit}
+          initial={{ staffId: form.staffId, date: form.date, time: form.time }}
+          onClose={() => setForm(null)}
+          onSaved={(d) => {
+            setForm(null);
+            const [y, m, dd] = d.split("-").map(Number);
+            const target = new Date(y, m - 1, dd);
+            if (key(target) === key(day)) loadDay(salonId, day);
+            else setDay(target);
+          }}
+        />
       )}
     </main>
   );
