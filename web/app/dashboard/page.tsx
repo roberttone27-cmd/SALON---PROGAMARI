@@ -379,7 +379,6 @@ export default function Dashboard() {
                     )}
                   </div>
                   {salon && <WorkingHours staffId={p.id} salonId={salon.id} staffName={p.name} />}
-                  {salon && <TimeOff salonId={salon.id} staffIds={[p.id]} title="Concedii și zile libere" />}
                   {services.length === 0 ? (
                     <p className="text-sm text-muted">Adaugă mai întâi servicii.</p>
                   ) : (
@@ -412,17 +411,13 @@ export default function Dashboard() {
             </div>
           </section>
 
-          {staff.length > 0 && (
+          {staff.length > 0 && salon && (
             <section className={card}>
-              <h2 className="mb-1 font-heading text-xl font-semibold">Zile libere pentru tot salonul</h2>
-              <p className="mb-2 text-sm text-muted">De exemplu sărbători sau zile în care salonul e închis. Se aplică tuturor specialiștilor.</p>
-              {salon && (
-                <TimeOff
-                  salonId={salon.id}
-                  staffIds={staff.map((p) => p.id)}
-                  title="Adaugă sau vezi zilele libere"
-                />
-              )}
+              <h2 className="mb-1 font-heading text-xl font-semibold">Concedii și zile libere</h2>
+              <p className="mb-4 text-sm text-muted">
+                Alege specialistul și perioada. Clienții nu mai pot rezerva în interval, iar în Calendar apare hașurat.
+              </p>
+              <TimeOff salonId={salon.id} staff={staff} />
             </section>
           )}
 
