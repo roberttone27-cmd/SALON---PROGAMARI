@@ -10,7 +10,7 @@ type Staff = { id: string; name: string };
 type Link = { staff_id: string; service_id: string };
 type Hours = { staff_id: string; weekday: number; start_time: string; end_time: string };
 type Slot = { t: number; ids: string[] };
-type Done = { service: string; who: string; t: number; price: number };
+type Done = { service: string; who: string; t: number; price: number; token: string | null };
 
 const STEP_MIN = 30;
 const DAYS_AHEAD = 21;
@@ -64,6 +64,7 @@ export default function SalonPublicPage() {
   const [msg, setMsg] = useState("");
   const [done, setDone] = useState<Done | null>(null);
   const [busy, setBusy] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
 
   // Încarcă salonul și datele lui publice
@@ -180,7 +181,7 @@ export default function SalonPublicPage() {
     if (phone.replace(/\D/g, "").length < 9) return setMsg("Scrie un număr de telefon valid.");
     setBusy(true);
     const staffId = picked.ids[0];
-    const { error } = await supabase.rpc("book_appointment", {
+    const { data: token, error } = await supabase.rpc("book_appointment", {
       p_salon: salon.id,
       p_staff: staffId,
       p_service: serviceId,
@@ -204,6 +205,7 @@ export default function SalonPublicPage() {
       who: staff.find((p) => p.id === staffId)?.name ?? "",
       t: picked.t,
       price: Number(svc?.price_lei ?? 0),
+      token: typeof token === "string" ? token : null,
     });
     window.scrollTo({ top: 0 });
   }
@@ -261,6 +263,33 @@ export default function SalonPublicPage() {
             </div>
           </dl>
         </div>
+
+        {done.token && (
+          <div className={card + " mt-4"}>
+            <p className="font-semibold">Nu mai poți ajunge?</p>
+            <p className="mt-1 text-sm text-muted">
+              Salvează linkul de mai jos. Cu el poți anula programarea oricând, fără să suni.
+            </p>
+            <p className="mt-3 break-all rounded-xl bg-canvas px-3 py-2.5 text-xs">
+              {typeof window !== "undefined" ? window.location.origin : ""}/anuleaza/{done.token}
+            </p>
+            <div className="mt-3 flex gap-2">
+              <button
+                onClick={async () => {
+                  await navigator.clipboard.writeText(`${window.location.origin}/anuleaza/${done.token}`);
+                  setLinkCopied(true);
+                  setTimeout(() => setLinkCopied(false), 2000);
+                }}
+                className="flex-1 rounded-full bg-brand py-3 text-sm font-semibold text-white"
+              >
+                {linkCopied ? "Copiat" : "Copiază linkul"}
+              </button>
+              <a href={`/anuleaza/${done.token}`} className="flex-1 rounded-full border border-line py-3 text-center text-sm font-semibold">
+                Deschide
+              </a>
+            </div>
+          </div>
+        )}
 
         {salon.phone && (
           <a
