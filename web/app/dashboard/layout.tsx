@@ -28,6 +28,16 @@ const tabs = [
     ),
   },
   {
+    href: "/dashboard/clienti",
+    label: "Clienți",
+    icon: (
+      <svg viewBox="0 0 24 24" className={svg} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2.2.6 3.5 2.4 3.5 5.6" />
+      </svg>
+    ),
+  },
+  {
     href: "/dashboard",
     label: "Setări",
     icon: (
