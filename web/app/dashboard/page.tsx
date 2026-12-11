@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import WorkingHours from "./WorkingHours";
 
 type Salon = {
   id: string;
@@ -330,7 +331,7 @@ export default function Dashboard() {
           <section className={card}>
             <h2 className="mb-1 font-heading text-xl font-semibold">Specialiști</h2>
             <p className="mb-3 text-sm text-muted">
-              Bifează ce servicii face fiecare. Programul implicit este luni-vineri, 09:00-18:00.
+              Bifează ce servicii face fiecare. Programul implicit este luni-vineri, 09:00-18:00; îl poți schimba la „Program de lucru”.
             </p>
             {staff.length === 0 && (
               <p className="text-sm text-muted">Nu ai niciun specialist încă. Adaugă-te pe tine sau pe colegi.</p>
@@ -376,6 +377,7 @@ export default function Dashboard() {
                       </button>
                     )}
                   </div>
+                  {salon && <WorkingHours staffId={p.id} salonId={salon.id} staffName={p.name} />}
                   {services.length === 0 ? (
                     <p className="text-sm text-muted">Adaugă mai întâi servicii.</p>
                   ) : (

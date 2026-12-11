@@ -46,6 +46,18 @@ const initials = (n: string) =>
     .slice(0, 2)
     .map((w) => w[0].toUpperCase())
     .join("");
+// intervalele în care specialistul nu lucrează (în minute), în afara programului și în pauze
+function closedRanges(wh: Hours[], lo: number, hi: number): [number, number][] {
+  const open = wh.map((h) => [toMin(h.start_time), toMin(h.end_time)] as [number, number]).sort((a, b) => a[0] - b[0]);
+  const out: [number, number][] = [];
+  let cur = lo;
+  for (const [s0, e0] of open) {
+    if (s0 > cur) out.push([cur, Math.min(s0, hi)]);
+    cur = Math.max(cur, e0);
+  }
+  if (cur < hi) out.push([cur, hi]);
+  return out.filter(([x, y]) => y > x);
+}
 const waLink = (phone: string) => {
   const d = phone.replace(/\D/g, "");
   return `https://wa.me/${d.startsWith("0") ? "40" + d.slice(1) : d}`;
@@ -239,20 +251,13 @@ export default function CalendarPage() {
                         <div key={h} className="absolute inset-x-0 border-t border-line" style={{ top: i * HOUR_PX }} />
                       ))}
                       {/* în afara programului */}
-                      {wh.length === 0 ? (
-                        <div className="absolute inset-0 bg-canvas/80" />
-                      ) : (
-                        <>
-                          <div
-                            className="absolute inset-x-0 top-0 bg-canvas/80"
-                            style={{ height: Math.max(0, ((Math.min(...wh.map((h) => toMin(h.start_time))) - startH * 60) / 60) * HOUR_PX) }}
-                          />
-                          <div
-                            className="absolute inset-x-0 bottom-0 bg-canvas/80"
-                            style={{ height: Math.max(0, ((endH * 60 - Math.max(...wh.map((h) => toMin(h.end_time)))) / 60) * HOUR_PX) }}
-                          />
-                        </>
-                      )}
+                      {closedRanges(wh, startH * 60, endH * 60).map(([c0, c1]) => (
+                        <div
+                          key={c0}
+                          className="absolute inset-x-0 bg-canvas/80"
+                          style={{ top: ((c0 - startH * 60) / 60) * HOUR_PX, height: ((c1 - c0) / 60) * HOUR_PX }}
+                        />
+                      ))}
                       {/* programările */}
                       {mine.map((a) => {
                         const s = new Date(a.starts_at);
